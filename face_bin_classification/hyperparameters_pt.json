@@ -1,0 +1,23 @@
+{
+  "train": {
+    "epochs": 15,
+    "optimizer": {
+      "type": "AdamW",
+      "kwargs": {
+        "lr": 1e-4,
+        "weight_decay": 1e-2
+      }
+    },
+    "scheduler": {
+      "type": "CosineAnnealingLR",
+      "kwargs": {
+        "T_max": 15,
+        "eta_min": 1e-6
+      }
+    }
+  },
+  "data": {
+    "batch_size": 32,
+    "num_workers": 4
+  }
+}

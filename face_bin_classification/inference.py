@@ -1,6 +1,9 @@
 import torch
 import cv2
 from torchvision import transforms
+import json
+from torchvision.models import resnet18
+from dataset import transform, transform_pt
 
 
 import sys
@@ -10,35 +13,44 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from ModelCNN import ModelCNN
 from select_device import select_device
 
-transform = transforms.Compose([
-    transforms.ToPILImage(),
-    transforms.Resize((128, 128)),
-    transforms.ToTensor()
-])
+def load_model(use_pretrained: bool, device: torch.device) -> torch.nn.Module:
+    if use_pretrained:
+        model = resnet18(weights=None)  # weights=None avoids re-downloading ImageNet weights
+        model.fc = torch.nn.Linear(model.fc.in_features, 1)
+        weights_path = "model_pt.pth"
+    else:
+        model = ModelCNN("architecture.json")
+        weights_path = "model.pth"
 
-def predict(frame):
-    # Convert BGR to RGB
+    model.to(device)
+    model.load_state_dict(torch.load(weights_path, map_location=device, weights_only=True))
+    model.eval()
+    return model
+
+def predict(frame, model, preprocess, device):
     image = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
 
-    # Convert to tensor and add batch dimension
-    image = transform(image).unsqueeze(0).to(device)
+    tensor = preprocess(image).unsqueeze(0).to(device)
 
     with torch.inference_mode():
-        logits = model(image)
+        logits = model(tensor)
         probability = torch.sigmoid(logits).item()
 
     prediction = "Face" if probability >= 0.5 else "Not Face"
-
     return prediction, probability
 
 if __name__ == '__main__':
+    with open("use_pretrained.json", "r") as f:
+        use_pretrained = json.load(f)["use_pretrained"]
     device = select_device()
 
-    model = ModelCNN("architecture.json")
-    model.to(device)
-    model.load_state_dict(torch.load("model.pth", map_location=device, weights_only=True))
+    model = load_model(use_pretrained, device)
 
-    model.eval()
+    base_transform = transform_pt if use_pretrained else transform
+    preprocess = transforms.Compose([
+        transforms.ToPILImage(),
+        base_transform,
+    ])
 
     cap = cv2.VideoCapture(0)
 
@@ -48,13 +60,15 @@ if __name__ == '__main__':
     try:
         while True:
             ret, frame = cap.read()
-            frame = cv2.flip(frame, 1)
 
             if not ret:
                 break
 
-            prediction, probability = predict(frame)
+            frame = cv2.flip(frame, 1)
 
+            prediction, probability = predict(frame, model, preprocess, device)
+
+            color = (0, 255, 0) if prediction == "Face" else (0, 0, 255)
             text = f"{prediction}: {probability:.2%}"
 
             cv2.putText(
@@ -63,8 +77,8 @@ if __name__ == '__main__':
                 (20, 40),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 1,
-                (0, 255, 0),
-                2
+                color,
+                2,
             )
 
             cv2.imshow("Face Classifier", frame)

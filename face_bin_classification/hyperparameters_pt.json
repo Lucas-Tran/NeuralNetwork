@@ -1,17 +1,17 @@
 {
   "train": {
-    "epochs": 15,
+    "epochs": 8,
     "optimizer": {
       "type": "AdamW",
       "kwargs": {
-        "lr": 1e-4,
+        "lr": 5e-5,
         "weight_decay": 1e-2
       }
     },
     "scheduler": {
       "type": "CosineAnnealingLR",
       "kwargs": {
-        "T_max": 15,
+        "T_max": 8,
         "eta_min": 1e-6
       }
     }

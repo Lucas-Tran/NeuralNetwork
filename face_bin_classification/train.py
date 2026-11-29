@@ -81,7 +81,7 @@ if __name__ == "__main__":
     else:
         train_augmentation = K.AugmentationSequential(
             K.RandomHorizontalFlip(p=0.5),
-            K.RandomRotation(degrees=20, p=0.5),
+            K.RandomRotation(degrees=45, p=0.5),
             K.RandomResizedCrop(
                 size=(128, 128),
                 scale=(0.70, 1.0),
@@ -95,7 +95,7 @@ if __name__ == "__main__":
                 hue=0.05,
                 p=0.6
             ),
-            K.RandomGrayscale(p=0.15),
+            K.RandomGrayscale(p=0.25),
             K.RandomErasing(
                 scale=(0.02, 0.12),
                 ratio=(0.5, 2.0),
@@ -109,6 +109,12 @@ if __name__ == "__main__":
     if use_pretrained:
         model = resnet18(weights=ResNet18_Weights.DEFAULT)
         model.fc = torch.nn.Linear(model.fc.in_features, 1)
+        for param in model.parameters():
+            param.requires_grad = False # 2. Unfreeze only the final residual block (layer4) and the classifier (fc)
+        for param in model.layer4.parameters():
+            param.requires_grad = True
+        for param in model.fc.parameters():
+            param.requires_grad = True
     else:
         model = ModelCNN("architecture.json")
     model.to(device)

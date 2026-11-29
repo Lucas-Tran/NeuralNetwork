@@ -4,6 +4,7 @@ from torchvision import transforms
 import json
 from torchvision.models import resnet18
 from dataset import transform, transform_pt
+import sys
 
 
 import sys
@@ -53,6 +54,9 @@ if __name__ == '__main__':
     ])
 
     cap = cv2.VideoCapture(0)
+    size = int(sys.argv[1]) if len(sys.argv) > 1 else 720
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, size)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, size)
 
     if not cap.isOpened():
         raise RuntimeError("Could not open camera")
@@ -65,6 +69,12 @@ if __name__ == '__main__':
                 break
 
             frame = cv2.flip(frame, 1)
+
+            h, w, _ = frame.shape
+            side = min(h, w)
+            x1, y1 = (w - side) // 2, (h - side) // 2
+            frame = frame[y1:y1 + side, x1:x1 + side]
+    
 
             prediction, probability = predict(frame, model, preprocess, device)
 

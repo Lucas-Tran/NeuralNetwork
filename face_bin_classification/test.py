@@ -1,10 +1,10 @@
-from torch.utils.data import Dataset, DataLoader
-from torchvision import transforms
-import torch
+from torch.utils.data import DataLoader
 from datasets import load_dataset
 import json
 import math
 import matplotlib.pyplot as plt
+from torchvision.models import resnet18
+from dataset import *
 
 import sys
 from pathlib import Path
@@ -13,30 +13,33 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from select_device import select_device
 from ModelCNN import ModelCNN
 
-transform = transforms.ToTensor()
+def denormalize(tensor) -> torch.Tensor:
+    mean = IMAGENET_MEAN.view(3, 1, 1)
+    std = IMAGENET_STD.view(3, 1, 1)
+    return (tensor * std + mean).clamp(0, 1)
 
-class FaceDataset(Dataset):
-    def __init__(self, hf_dataset):
-        self.dataset = hf_dataset
+def load_model(use_pretrained, device):
+    if use_pretrained:
+        model = resnet18(weights=None)  # weights=None avoids re-downloading ImageNet weights
+        model.fc = torch.nn.Linear(model.fc.in_features, 1)
+        weights_path = "model_pt.pth"
+    else:
+        model = ModelCNN("architecture.json")
+        weights_path = "model.pth"
 
-    def __len__(self):
-        return len(self.dataset)
-
-    def __getitem__(self, index):
-        item = self.dataset[index]
-
-        image = item["image"].convert("RGB")
-        label = item["label"]
-
-        image = transform(image)
-
-        return image, torch.tensor(label, dtype=torch.float32).unsqueeze(0)
+    model.to(device)
+    model.load_state_dict(torch.load(weights_path, map_location=device, weights_only=True))
+    model.eval()
+    return model
 
 if __name__ == "__main__":
-    with open("hyperparameters.json", "r") as f:
+    with open("use_pretrained.json", "r") as f:
+        use_pretrained = json.load(f)["use_pretrained"]
+
+    with open("hyperparameters_pt.json" if use_pretrained else "hyperparameters.json", "r") as f:
         hyperparams_data = json.load(f)["data"]
     dataset = load_dataset("theoriclabs/face-or-not")
-    test_dataset = FaceDataset(dataset["test"])
+    test_dataset = FaceDataset(dataset["test"], transform_pt if use_pretrained else transform)
 
     device = select_device()
 
@@ -51,10 +54,7 @@ if __name__ == "__main__":
         persistent_workers=hyperparams_data["num_workers"] > 0
     )
 
-    model = ModelCNN("architecture.json")
-    model.to(device)
-    model.load_state_dict(torch.load("model.pth", map_location=device, weights_only=True))
-    model.eval()
+    model = load_model(use_pretrained, device)
 
     TP = torch.zeros((), device=device, dtype=torch.int64)
     FP = torch.zeros((), device=device, dtype=torch.int64)
@@ -86,6 +86,8 @@ if __name__ == "__main__":
                 wrong_prob = torch.sigmoid(logits.cpu())[wrong_mask]
 
                 for img, t, p, pr in zip(wrong_imgs, wrong_true, wrong_pred, wrong_prob):
+                    if use_pretrained:
+                        img = denormalize(img)
                     misclassified.append((
                         img.permute(1, 2, 0).numpy(),
                         int(t.item()),
@@ -101,7 +103,9 @@ if __name__ == "__main__":
 
     F1 = 2 * precision * recall / (precision + recall)
 
+    model_tag = "Pretrained ResNet-18" if use_pretrained else "Custom CNN"
     with open("metrics.txt", "a") as f:
+        f.write(f"\n--- {model_tag} ---")
         f.write(f"\nPrecision: {precision}%, Recall: {recall}%, F1: {F1}%, Accuracy: {accuracy}%")
         f.write("\n")
         f.write("\n                 Predicted Face | Predicted Not Face")
@@ -126,5 +130,5 @@ if __name__ == "__main__":
         ax.axis("off")
 
     plt.tight_layout()
-    plt.savefig("misclassified_test.png", dpi=150)
+    plt.savefig("misclassified_test_pt.png" if use_pretrained else "misclassified_test.png", dpi=150)
     plt.show()

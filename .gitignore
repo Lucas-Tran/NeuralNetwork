@@ -25,3 +25,4 @@ MNIST/MNIST
 /.idea
 face_bin_classification/metrics.txt
 face_bin_classification/misclassified_test.png
+face_bin_classification/misclassified_test_pt.png

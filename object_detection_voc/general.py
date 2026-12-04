@@ -1,4 +1,4 @@
-from torch.nn import CrossEntropyLoss, MSELoss, Module, Conv2d, Sequential, BCEWithLogitsLoss
+from torch.nn import CrossEntropyLoss, MSELoss, Module, Conv2d, Sequential, BCEWithLogitsLoss, Dropout2d
 from torchvision.models import resnet50, ResNet50_Weights
 from torch.utils.data import Dataset
 import torch
@@ -80,6 +80,7 @@ def get_model():
         model.layer2,
         model.layer3,
         model.layer4,
+        Dropout2d(p=0.3),
         Conv2d(2048, 25, kernel_size=1)
     )
     return model

@@ -88,15 +88,27 @@ def get_model():
 IMG_SIZE = 224
 GRID_SIZE = 7
 
+IMAGENET_MEAN = torch.tensor([0.485, 0.456, 0.406], dtype=torch.float32)
+IMAGENET_STD = torch.tensor([0.229, 0.224, 0.225], dtype=torch.float32)
+
+transforms = {
+    "train": v2.Compose([
+        v2.ToImage(),
+        v2.Resize((IMG_SIZE, IMG_SIZE), antialias=True),
+        v2.ToDtype(torch.float32, scale=True)
+    ]),
+    "val": v2.Compose([
+        v2.ToImage(),
+        v2.Resize((IMG_SIZE, IMG_SIZE), antialias=True),
+        v2.ToDtype(torch.float32, scale=True),
+        v2.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD),
+    ]),
+}
+
 class YOLO_Dataset(Dataset):
-    def __init__(self, split="train", img_size=IMG_SIZE, grid_size=GRID_SIZE):
+    def __init__(self, split="train", grid_size=GRID_SIZE):
         super().__init__()
-        transform = v2.Compose([
-            v2.ToImage(),
-            v2.Resize((img_size, img_size), antialias=True),
-            v2.ToDtype(torch.float32, scale=True),
-            v2.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
-        ])
+
 
         dataset = wrap_dataset_for_transforms_v2(
             VOCDetection(
@@ -104,14 +116,14 @@ class YOLO_Dataset(Dataset):
                 year="2012",
                 image_set=split,
                 download=True,
-                transforms=transform
+                transforms=transforms[split]
             ),
             target_keys=("boxes", "labels")
         )
 
         # Pre-allocate tensors in RAM for fast, zero-overhead indexing
         num_samples = len(dataset)
-        self.images = torch.empty((num_samples, 3, img_size, img_size), dtype=torch.float32)
+        self.images = torch.empty((num_samples, 3, IMG_SIZE, IMG_SIZE), dtype=torch.float32)
         self.targets = torch.zeros((num_samples, 6, grid_size, grid_size), dtype=torch.float32)
 
         print(f"Preloading {num_samples} '{split}' samples into RAM...")
@@ -121,10 +133,10 @@ class YOLO_Dataset(Dataset):
 
             for box, label in zip(target["boxes"], target["labels"]):
                 xmin, ymin, xmax, ymax = box.tolist()
-                x_center = ((xmin + xmax) / 2.0) / img_size
-                y_center = ((ymin + ymax) / 2.0) / img_size
-                w = (xmax - xmin) / img_size
-                h = (ymax - ymin) / img_size
+                x_center = ((xmin + xmax) / 2.0) / IMG_SIZE
+                y_center = ((ymin + ymax) / 2.0) / IMG_SIZE
+                w = (xmax - xmin) / IMG_SIZE
+                h = (ymax - ymin) / IMG_SIZE
 
                 gx = min(int(x_center * grid_size), grid_size - 1)
                 gy = min(int(y_center * grid_size), grid_size - 1)

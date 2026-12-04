@@ -1,7 +1,8 @@
 import json
 from torch.utils.data import DataLoader
 import torch
-from general import YOLO_Loss, get_model, YOLO_Dataset
+from general import YOLO_Loss, get_model, YOLO_Dataset, IMAGENET_MEAN, IMAGENET_STD
+import kornia.augmentation as K
 
 import sys
 from pathlib import Path
@@ -38,6 +39,12 @@ if __name__ == "__main__":
         shuffle=False,
         num_workers=hyperparams_data["num_workers"],
         pin_memory=pin_memory
+    )
+
+    aug = K.AugmentationSequential(
+        K.ColorJiggle(brightness=0.2, contrast=0.2, saturation=0.2, hue=0.05, p=0.8),
+        K.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD),
+        data_keys=["input", "mask", "keypoints"]
     )
 
     model = get_model().to(device)

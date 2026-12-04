@@ -1,6 +1,5 @@
-from kornia.losses import one_hot
 from torch.nn import CrossEntropyLoss, MSELoss, Module, Conv2d, Sequential, BCEWithLogitsLoss
-from torchvision.models import resnet50
+from torchvision.models import resnet50, ResNet50_Weights
 from torch.utils.data import Dataset
 import torch
 from torchvision.datasets import VOCDetection, wrap_dataset_for_transforms_v2
@@ -43,10 +42,10 @@ class YOLO_Loss(Module):
             class_loss = 0.0
 
         # 3. Bounding Box Loss (MSE on output channels 21:25 vs Y channels 2:6)
-        pred_xy = torch.sigmoid(output[:, 21:23])
+        pred_xy = output[:, 21:23]
         target_xy = Y[:, 2:4]
 
-        pred_wh = torch.sigmoid(output[:, 23:25])
+        pred_wh = output[:, 23:25]
         target_wh = Y[:, 4:6]
 
         coord_mask = obj_mask.unsqueeze(1)
@@ -56,8 +55,8 @@ class YOLO_Loss(Module):
             target_xy[coord_mask.expand_as(target_xy)]
         )
         wh_loss = self.mse(
-            torch.sqrt(pred_wh[coord_mask.expand_as(pred_wh)] + 1e-6),
-            torch.sqrt(target_wh[coord_mask.expand_as(target_wh)] + 1e-6)
+            pred_wh[coord_mask.expand_as(pred_wh)],
+            target_wh[coord_mask.expand_as(target_wh)]
         )
         coord_loss = self.lambda_coord * (xy_loss + wh_loss)
 
@@ -65,7 +64,7 @@ class YOLO_Loss(Module):
         return total_loss
 
 def get_model():
-    model = resnet50(pretrained=True)
+    model = resnet50(weights=ResNet50_Weights.DEFAULT)
     for param in model.parameters():
         param.requires_grad = False
 

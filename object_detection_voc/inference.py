@@ -130,6 +130,7 @@ def main(square_size=DEFAULT_DISPLAY_SIZE):
                 break
 
             # Make the captured frame a square of (square_size, square_size)
+            frame = cv2.flip(frame, 1)
             frame = crop_to_square(frame, square_size)
 
             rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)

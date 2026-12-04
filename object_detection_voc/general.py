@@ -1,4 +1,4 @@
-from torch.nn import CrossEntropyLoss, MSELoss, Module, Conv2d, Sequential, BCEWithLogitsLoss, Dropout2d
+from torch.nn import *
 from torchvision.models import resnet50, ResNet50_Weights
 from torch.utils.data import Dataset
 import torch
@@ -71,6 +71,14 @@ def get_model():
     for param in model.layer4.parameters():
         param.requires_grad = True
 
+    detection_head = Sequential(
+        Conv2d(2048, 512, kernel_size=3, padding=1, bias=False),
+        BatchNorm2d(512),
+        LeakyReLU(0.1, inplace=True),
+        Dropout2d(p=0.3),
+        Conv2d(512, 25, kernel_size=1)
+    )
+
     model = Sequential(
         model.conv1,
         model.bn1,
@@ -80,8 +88,7 @@ def get_model():
         model.layer2,
         model.layer3,
         model.layer4,
-        Dropout2d(p=0.3),
-        Conv2d(2048, 25, kernel_size=1)
+        detection_head
     )
     return model
 

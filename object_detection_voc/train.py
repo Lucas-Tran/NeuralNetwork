@@ -59,6 +59,6 @@ if __name__ == "__main__":
     )
     trainable_state = {
         k: v for k, v in model.state_dict().items()
-        if k.startswith(("7.", "9."))
+        if k.startswith(("7.", "8."))
     }
     torch.save(trainable_state, "model.pth")

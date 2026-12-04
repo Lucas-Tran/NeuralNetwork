@@ -17,8 +17,8 @@ NMS_IOU_THRESHOLD = 0.45
 # Pascal VOC class names matching wrap_dataset_for_transforms_v2 (0 = background)
 VOC_CLASSES = [
     "__background__", "aeroplane", "bicycle", "bird", "boat", "bottle",
-    "bus", "car", "cat", "chair", "cow", "diningtable", "dog", "horse",
-    "motorbike", "person", "pottedplant", "sheep", "sofa", "train", "tvmonitor"
+    "bus", "car", "cat", "chair", "cow", "dining table", "dog", "horse",
+    "motorbike", "person", "potted plant", "sheep", "sofa", "train", "tv monitor"
 ]
 
 # Exact same preprocessing as your training script
@@ -32,36 +32,41 @@ preprocess = v2.Compose([
 
 def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
     """
-    Converts model output into pixel-space bounding boxes, scores, and class IDs.
+    Converts (1, 25, 7, 7) model output into pixel-space bounding boxes, scores, and class IDs.
+    Channel layout: [obj_logit (0), class_0..19 (1:21), x (21), y (22), w (23), h (24)]
     """
-    # output: -> remove batch dim ->
-    out = output.squeeze(0)
+    out = output.squeeze(0)  # (25, 7, 7)
 
-    # 1. Class probabilities via softmax across the 21 classes
-    cls_probs = torch.softmax(out[:21], dim=0)          #
-    scores, class_ids = torch.max(cls_probs, dim=0)     # each
+    # 1. Objectness probability via sigmoid on channel 0
+    obj_probs = torch.sigmoid(out[0])                        # (7, 7)
 
-    # 2. Raw linear bounding box predictions clamped to to match training
-    box_preds = torch.clamp(out[21:], 0.0, 1.0)         #
+    # 2. Class probabilities via softmax across channels 1..20
+    cls_probs = torch.softmax(out[1:21], dim=0)              # (20, 7, 7)
+    max_cls_probs, cls_indices = torch.max(cls_probs, dim=0) # each (7, 7), indices in 0..19
+
+    # Combined confidence score (prevents background cells with high class softmax from firing)
+    scores = obj_probs * max_cls_probs                       # (7, 7)
+
+    # 3. Bounding box predictions via sigmoid to match YOLO_Loss
+    box_preds = torch.sigmoid(out[21:25])                    # (4, 7, 7)
 
     boxes, valid_scores, valid_classes = [], [], []
 
     for gy in range(GRID_SIZE):
         for gx in range(GRID_SIZE):
-            cls_id = class_ids[gy, gx].item()
             score = scores[gy, gx].item()
-
-            # Skip background (class 0) and low-confidence cells
-            if cls_id == 0 or score < conf_thresh:
+            if score < conf_thresh:
                 continue
 
+            # Shift 0..19 class index to 1..20 to match VOC_CLASSES (where 0 is __background__)
+            cls_id = cls_indices[gy, gx].item() + 1
             x_offset, y_offset, w, h = box_preds[:, gy, gx].tolist()
 
-            # Reverse the grid encoding back to normalized image coords
+            # Reverse grid encoding back to normalized image coords
             x_center = (gx + x_offset) / GRID_SIZE
             y_center = (gy + y_offset) / GRID_SIZE
 
-            # Convert center + width/height to pixel [xmin, ymin, xmax, ymax] on the original camera frame
+            # Convert center + width/height to pixel [xmin, ymin, xmax, ymax]
             xmin = int((x_center - w / 2.0) * frame_w)
             ymin = int((y_center - h / 2.0) * frame_h)
             xmax = int((x_center + w / 2.0) * frame_w)
@@ -73,6 +78,10 @@ def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
             xmax = max(0, min(xmax, frame_w - 1))
             ymax = max(0, min(ymax, frame_h - 1))
 
+            # Skip degenerate zero-area boxes
+            if xmax <= xmin or ymax <= ymin:
+                continue
+
             boxes.append([xmin, ymin, xmax, ymax])
             valid_scores.append(score)
             valid_classes.append(cls_id)
@@ -80,7 +89,7 @@ def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
     if not boxes:
         return [], [], []
 
-    # 3. Apply Non-Maximum Suppression (NMS) so adjacent grid cells don't draw duplicate boxes
+    # 4. Non-Maximum Suppression (NMS)
     boxes_tensor = torch.tensor(boxes, dtype=torch.float32)
     scores_tensor = torch.tensor(valid_scores, dtype=torch.float32)
     keep = nms(boxes_tensor, scores_tensor, NMS_IOU_THRESHOLD)

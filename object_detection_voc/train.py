@@ -44,8 +44,8 @@ if __name__ == "__main__":
     aug = K.AugmentationSequential(
         K.ColorJiggle(brightness=0.2, contrast=0.2, saturation=0.2, hue=0.05, p=0.8),
         K.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD),
-        data_keys=["input", "mask", "keypoints"]
-    )
+        data_keys=["input"]
+    ).to(device)
 
     model = get_model().to(device)
     gradient_decent(
@@ -54,10 +54,11 @@ if __name__ == "__main__":
         train_loader,
         dev_loader,
         YOLO_Loss(),
-        hyperparams_train
+        hyperparams_train,
+        augmentation=aug
     )
     trainable_state = {
         k: v for k, v in model.state_dict().items()
-        if k.startswith(("7.", "8."))
+        if k.startswith(("7.", "9."))
     }
     torch.save(trainable_state, "model.pth")

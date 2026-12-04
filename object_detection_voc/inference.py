@@ -1,3 +1,4 @@
+import argparse
 import cv2
 import torch
 import torchvision.transforms.v2 as v2
@@ -11,23 +12,32 @@ from select_device import select_device
 
 IMG_SIZE = 224
 GRID_SIZE = 7
-CONF_THRESHOLD = 0.50   # Minimum softmax confidence to show a box
+CONF_THRESHOLD = 0.50
 NMS_IOU_THRESHOLD = 0.45
+DEFAULT_DISPLAY_SIZE = 480  # Default square window size (e.g., 480x480)
 
-# Pascal VOC class names matching wrap_dataset_for_transforms_v2 (0 = background)
 VOC_CLASSES = [
     "__background__", "aeroplane", "bicycle", "bird", "boat", "bottle",
     "bus", "car", "cat", "chair", "cow", "dining table", "dog", "horse",
     "motorbike", "person", "potted plant", "sheep", "sofa", "train", "tv monitor"
 ]
 
-# Exact same preprocessing as your training script
 preprocess = v2.Compose([
     v2.ToImage(),
     v2.Resize((IMG_SIZE, IMG_SIZE), antialias=True),
     v2.ToDtype(torch.float32, scale=True),
     v2.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
 ])
+
+
+def crop_to_square(frame, square_size):
+    """Center-crops a rectangular frame to a square and resizes it to (square_size, square_size)."""
+    h, w = frame.shape[:2]
+    side = min(h, w)
+    top = (h - side) // 2
+    left = (w - side) // 2
+    cropped = frame[top : top + side, left : left + side]
+    return cv2.resize(cropped, (square_size, square_size), interpolation=cv2.INTER_LINEAR)
 
 
 def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
@@ -37,18 +47,18 @@ def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
     """
     out = output.squeeze(0)  # (25, 7, 7)
 
-    # 1. Objectness probability via sigmoid on channel 0
+    # 1. Objectness probability via sigmoid on channel 0 (matches BCEWithLogitsLoss)
     obj_probs = torch.sigmoid(out[0])                        # (7, 7)
 
-    # 2. Class probabilities via softmax across channels 1..20
+    # 2. Class probabilities via softmax across channels 1..20 (matches CrossEntropyLoss)
     cls_probs = torch.softmax(out[1:21], dim=0)              # (20, 7, 7)
     max_cls_probs, cls_indices = torch.max(cls_probs, dim=0) # each (7, 7), indices in 0..19
 
-    # Combined confidence score (prevents background cells with high class softmax from firing)
+    # Combined confidence score
     scores = obj_probs * max_cls_probs                       # (7, 7)
 
-    # 3. Bounding box predictions via sigmoid to match YOLO_Loss
-    box_preds = torch.sigmoid(out[21:25])                    # (4, 7, 7)
+    # 3. Raw linear bounding box predictions clamped to [0, 1] (no sigmoid)
+    box_preds = torch.clamp(out[21:25], 0.0, 1.0)            # (4, 7, 7)
 
     boxes, valid_scores, valid_classes = [], [], []
 
@@ -58,7 +68,6 @@ def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
             if score < conf_thresh:
                 continue
 
-            # Shift 0..19 class index to 1..20 to match VOC_CLASSES (where 0 is __background__)
             cls_id = cls_indices[gy, gx].item() + 1
             x_offset, y_offset, w, h = box_preds[:, gy, gx].tolist()
 
@@ -78,7 +87,6 @@ def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
             xmax = max(0, min(xmax, frame_w - 1))
             ymax = max(0, min(ymax, frame_h - 1))
 
-            # Skip degenerate zero-area boxes
             if xmax <= xmin or ymax <= ymin:
                 continue
 
@@ -101,40 +109,37 @@ def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
     return final_boxes, final_scores, final_classes
 
 
-def main():
+
+def main(square_size=DEFAULT_DISPLAY_SIZE):
     device = select_device()
 
-    # Load model and your fine-tuned weights (works with both full and partial checkpoints)
     model = get_model().to(device)
     state_dict = torch.load("model.pth", map_location=device, weights_only=True)
     model.load_state_dict(state_dict, strict=False)
     model.eval()
 
-    # Open default webcam (index 0)
     cap = cv2.VideoCapture(0)
     if not cap.isOpened():
         raise RuntimeError("Could not open webcam.")
 
-    print("Press 'q' to quit.")
+    print(f"Running square capture ({square_size}x{square_size}). Press 'q' to quit.")
     with torch.no_grad():
         while True:
             ret, frame = cap.read()
             if not ret:
                 break
 
-            frame_h, frame_w = frame.shape[:2]
+            # Make the captured frame a square of (square_size, square_size)
+            frame = crop_to_square(frame, square_size)
 
-            # OpenCV reads BGR; convert to RGB to match training data
             rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            input_tensor = preprocess(rgb_frame).unsqueeze(0).to(device)  #
+            input_tensor = preprocess(rgb_frame).unsqueeze(0).to(device)
 
-            # Forward pass ->
             output = model(input_tensor)
 
-            # Decode grid back to original camera frame coordinates
-            boxes, scores, class_ids = decode_grid(output, frame_w, frame_h)
+            # Decode grid using square_size for both width and height
+            boxes, scores, class_ids = decode_grid(output, square_size, square_size)
 
-            # Draw bounding boxes and labels on the frame
             for (xmin, ymin, xmax, ymax), score, cls_id in zip(boxes, scores, class_ids):
                 label = f"{VOC_CLASSES[cls_id]}: {score:.2f}"
                 cv2.rectangle(frame, (xmin, ymin), (xmax, ymax), (0, 255, 0), 2)
@@ -152,4 +157,12 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Run square webcam inference.")
+    parser.add_argument(
+        "--size",
+        type=int,
+        default=DEFAULT_DISPLAY_SIZE,
+        help=f"Square frame width and height in pixels (default: {DEFAULT_DISPLAY_SIZE})",
+    )
+    args = parser.parse_args()
+    main(square_size=args.size)

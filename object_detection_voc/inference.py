@@ -58,10 +58,10 @@ def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
     scores = obj_probs * max_cls_probs                       # (7, 7)
 
     # 3. Order corners with min/max to match YOLO_Loss (no clamping to [0, 1] since corners span multiple cells)
-    px1 = torch.min(out[21], out[23])                        # (7, 7)
-    py1 = torch.min(out[22], out[24])                        # (7, 7)
-    px2 = torch.max(out[21], out[23])                        # (7, 7)
-    py2 = torch.max(out[22], out[24])                        # (7, 7)
+    px1 = out[21]
+    py1 = out[22]
+    px2 = out[23]
+    py2 = out[24]
 
     boxes, valid_scores, valid_classes = [], [], []
 

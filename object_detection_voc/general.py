@@ -12,7 +12,7 @@ class YOLO_Loss(Module):
     def __init__(self):
         super(YOLO_Loss, self).__init__()
 
-        self.bce = BCEWithLogitsLoss()
+        self.bce = BCEWithLogitsLoss(reduction="sum")
         self.ce = CrossEntropyLoss(reduction="none")
 
 
@@ -51,7 +51,7 @@ class YOLO_Loss(Module):
         losses = complete_box_iou_loss(pred_flat, target_flat, reduction="none")  # shape: (N,)
         box_loss = (losses * mask_flat)
 
-        total_loss = obj_loss + ((box_loss + class_loss.reshape(-1)).sum() / batch_size)
+        total_loss =  (((box_loss + class_loss.reshape(-1)).sum() + obj_loss) / batch_size)
         return total_loss
 
 def get_model():

@@ -43,7 +43,7 @@ def crop_to_square(frame, square_size):
 def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
     """
     Converts (1, 25, 7, 7) model output into pixel-space bounding boxes, scores, and class IDs.
-    Channel layout: [obj_logit (0), class_0..19 (1:21), x (21), y (22), w (23), h (24)]
+    Channel layout: [obj_logit (0), class_0..19 (1:21), x1_cell (21), y1_cell (22), x2_cell (23), y2_cell (24)]
     """
     out = output.squeeze(0)  # (25, 7, 7)
 
@@ -57,8 +57,11 @@ def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
     # Combined confidence score
     scores = obj_probs * max_cls_probs                       # (7, 7)
 
-    # 3. Raw linear bounding box predictions clamped to [0, 1] (no sigmoid)
-    box_preds = torch.clamp(out[21:25], 0.0, 1.0)            # (4, 7, 7)
+    # 3. Order corners with min/max to match YOLO_Loss (no clamping to [0, 1] since corners span multiple cells)
+    px1 = torch.min(out[21], out[23])                        # (7, 7)
+    py1 = torch.min(out[22], out[24])                        # (7, 7)
+    px2 = torch.max(out[21], out[23])                        # (7, 7)
+    py2 = torch.max(out[22], out[24])                        # (7, 7)
 
     boxes, valid_scores, valid_classes = [], [], []
 
@@ -69,23 +72,18 @@ def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
                 continue
 
             cls_id = cls_indices[gy, gx].item() + 1
-            x_offset, y_offset, w, h = box_preds[:, gy, gx].tolist()
 
-            # Reverse grid encoding back to normalized image coords
-            x_center = (gx + x_offset) / GRID_SIZE
-            y_center = (gy + y_offset) / GRID_SIZE
+            # Reverse cell-relative corner encoding back to normalized [0, 1] image coords
+            x_min_norm = (gx + px1[gy, gx].item()) / GRID_SIZE
+            y_min_norm = (gy + py1[gy, gx].item()) / GRID_SIZE
+            x_max_norm = (gx + px2[gy, gx].item()) / GRID_SIZE
+            y_max_norm = (gy + py2[gy, gx].item()) / GRID_SIZE
 
-            # Convert center + width/height to pixel [xmin, ymin, xmax, ymax]
-            xmin = int((x_center - w / 2.0) * frame_w)
-            ymin = int((y_center - h / 2.0) * frame_h)
-            xmax = int((x_center + w / 2.0) * frame_w)
-            ymax = int((y_center + h / 2.0) * frame_h)
-
-            # Clamp inside frame boundaries
-            xmin = max(0, min(xmin, frame_w - 1))
-            ymin = max(0, min(ymin, frame_h - 1))
-            xmax = max(0, min(xmax, frame_w - 1))
-            ymax = max(0, min(ymax, frame_h - 1))
+            # Scale to pixel [xmin, ymin, xmax, ymax] and clamp inside frame boundaries
+            xmin = max(0, min(int(x_min_norm * frame_w), frame_w - 1))
+            ymin = max(0, min(int(y_min_norm * frame_h), frame_h - 1))
+            xmax = max(0, min(int(x_max_norm * frame_w), frame_w - 1))
+            ymax = max(0, min(int(y_max_norm * frame_h), frame_h - 1))
 
             if xmax <= xmin or ymax <= ymin:
                 continue

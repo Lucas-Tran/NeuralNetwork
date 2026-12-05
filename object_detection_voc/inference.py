@@ -40,28 +40,35 @@ def crop_to_square(frame, square_size):
     return cv2.resize(cropped, (square_size, square_size), interpolation=cv2.INTER_LINEAR)
 
 
+import torch.nn.functional as F
+
 def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
     """
     Converts (1, 25, 7, 7) model output into pixel-space bounding boxes, scores, and class IDs.
-    Channel layout: [obj_logit (0), class_0..19 (1:21), x1_cell (21), y1_cell (22), x2_cell (23), y2_cell (24)]
+    Channel layout: [obj_logit (0), class_0..19 (1:21), cx (21), cy (22), raw_w (23), raw_h (24)]
     """
     out = output.squeeze(0)  # (25, 7, 7)
 
-    # 1. Objectness probability via sigmoid on channel 0 (matches BCEWithLogitsLoss)
-    obj_probs = torch.sigmoid(out[0])                        # (7, 7)
+    # 1. Objectness probability via sigmoid on channel 0
+    obj_probs = torch.sigmoid(out[0])                         # (7, 7)
 
-    # 2. Class probabilities via softmax across channels 1..20 (matches CrossEntropyLoss)
-    cls_probs = torch.softmax(out[1:21], dim=0)              # (20, 7, 7)
-    max_cls_probs, cls_indices = torch.max(cls_probs, dim=0) # each (7, 7), indices in 0..19
+    # 2. Class probabilities via softmax across channels 1..20
+    cls_probs = torch.softmax(out[1:21], dim=0)               # (20, 7, 7)
+    max_cls_probs, cls_indices = torch.max(cls_probs, dim=0)  # each (7, 7), indices in 0..19
 
     # Combined confidence score
-    scores = obj_probs * max_cls_probs                       # (7, 7)
+    scores = obj_probs * max_cls_probs                        # (7, 7)
 
-    # 3. Order corners with min/max to match YOLO_Loss (no clamping to [0, 1] since corners span multiple cells)
-    px1 = out[21]
-    py1 = out[22]
-    px2 = out[23]
-    py2 = out[24]
+    # 3. Decode center (cx, cy) and softplus dimensions (w, h) to match YOLO_Loss
+    cx = out[21]                                              # (7, 7)
+    cy = out[22]                                              # (7, 7)
+    w = F.softplus(out[23])                                   # (7, 7)
+    h = F.softplus(out[24])                                   # (7, 7)
+
+    x_min_grid = cx - w / 2.0
+    y_min_grid = cy - h / 2.0
+    x_max_grid = cx + w / 2.0
+    y_max_grid = cy + h / 2.0
 
     boxes, valid_scores, valid_classes = [], [], []
 
@@ -73,11 +80,11 @@ def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
 
             cls_id = cls_indices[gy, gx].item() + 1
 
-            # Reverse cell-relative corner encoding back to normalized [0, 1] image coords
-            x_min_norm = (gx + px1[gy, gx].item()) / GRID_SIZE
-            y_min_norm = (gy + py1[gy, gx].item()) / GRID_SIZE
-            x_max_norm = (gx + px2[gy, gx].item()) / GRID_SIZE
-            y_max_norm = (gy + py2[gy, gx].item()) / GRID_SIZE
+            # Coordinates are already image-normalized [0, 1]—do NOT add gx/gy or divide by GRID_SIZE
+            x_min_norm = x_min_grid[gy, gx].item()
+            y_min_norm = y_min_grid[gy, gx].item()
+            x_max_norm = x_max_grid[gy, gx].item()
+            y_max_norm = y_max_grid[gy, gx].item()
 
             # Scale to pixel [xmin, ymin, xmax, ymax] and clamp inside frame boundaries
             xmin = max(0, min(int(x_min_norm * frame_w), frame_w - 1))

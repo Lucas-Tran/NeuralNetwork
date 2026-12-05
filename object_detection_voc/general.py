@@ -5,6 +5,7 @@ import torch
 from torchvision.datasets import VOCDetection, wrap_dataset_for_transforms_v2
 import torchvision.transforms.v2 as v2
 from torchvision.ops import complete_box_iou_loss
+import torch.nn.functional as F
 
 class YOLO_Loss(Module):
 
@@ -38,9 +39,12 @@ class YOLO_Loss(Module):
         class_loss = (self.ce(pred_classes, target_classes) * obj_mask).sum()
 
         # 3. Bounding Box Loss (MSE on output channels 21:25 vs Y channels 2:6)
-        target_boxes = Y[:, 2:6]
 
-        pred_boxes = output[:, 21:25].permute(0, 2, 3, 1)[obj_mask]
+        size_softplus_half = F.softplus(output[:, 23:25]) / 2
+        center = output[:, 21:23]
+
+        pred_boxes = torch.cat([center - size_softplus_half, center + size_softplus_half], dim=1)
+        pred_boxes = pred_boxes.permute(0, 2, 3, 1)[obj_mask]
         target_boxes = Y[:, 2:6].permute(0, 2, 3, 1)[obj_mask]
 
         if pred_boxes.numel() > 0:
@@ -134,26 +138,21 @@ class YOLO_Dataset(Dataset):
                 x_min, y_min, x_max, y_max = box.tolist()
 
                 x_min_norm = x_min / IMG_SIZE
-                y_min_norm = y_min / IMG_SIZE
                 x_max_norm = x_max / IMG_SIZE
+                y_min_norm = y_min / IMG_SIZE
                 y_max_norm = y_max / IMG_SIZE
 
-                if (x_max - x_min) < 1e-3 or (y_max - y_min) < 1e-3 or not (1 <= int(label) <= 20):
+                if (x_max_norm - x_min_norm) < 1e-3 or (y_max_norm - y_min_norm) < 1e-3 or not (1 <= int(label) <= 20):
                     continue
 
-                x_center = (x_min_norm + x_max_norm) / 2.0
-                y_center = (y_min_norm + y_max_norm) / 2.0
+                x_center_norm = (x_min_norm + x_max_norm) / 2
+                y_center_norm = (y_min_norm + y_max_norm) / 2
 
-                gx = min(int(x_center * grid_size), grid_size - 1)
-                gy = min(int(y_center * grid_size), grid_size - 1)
-
-                x_min_cell = (x_min_norm * grid_size) - gx
-                y_min_cell = (y_min_norm * grid_size) - gy
-                x_max_cell = (x_max_norm * grid_size) - gx
-                y_max_cell = (y_max_norm * grid_size) - gy
+                gx = min(int(x_center_norm * grid_size), grid_size - 1)
+                gy = min(int(y_center_norm * grid_size), grid_size - 1)
 
                 self.targets[i, :, gy, gx] = torch.tensor(
-                    [1, float(label - 1), x_min_cell, y_min_cell, x_max_cell, y_max_cell]
+                    [1, float(label - 1), x_min_norm, y_min_norm, x_max_norm, y_max_norm]
                 )
 
         print(f"Finished preloading '{split}'!")

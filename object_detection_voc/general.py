@@ -123,6 +123,7 @@ class YOLO_Dataset(Dataset):
         num_samples = len(dataset)
         self.images = torch.empty((num_samples, 3, IMG_SIZE, IMG_SIZE), dtype=torch.float32)
         self.targets = torch.zeros((num_samples, 6, grid_size, grid_size), dtype=torch.float32)
+        self.targets[:, 4:6, :, :] = 1.0
 
         print(f"Preloading {num_samples} '{split}' samples into RAM...")
         for i in range(num_samples):
@@ -136,6 +137,9 @@ class YOLO_Dataset(Dataset):
                 y_min_norm = y_min / IMG_SIZE
                 x_max_norm = x_max / IMG_SIZE
                 y_max_norm = y_max / IMG_SIZE
+
+                if (x_max - x_min) < 1e-3 or (y_max - y_min) < 1e-3 or not (1 <= int(label) <= 20):
+                    continue
 
                 x_center = (x_min_norm + x_max_norm) / 2.0
                 y_center = (y_min_norm + y_max_norm) / 2.0

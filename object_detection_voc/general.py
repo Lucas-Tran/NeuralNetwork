@@ -40,19 +40,10 @@ class YOLO_Loss(Module):
         # 3. Bounding Box Loss (MSE on output channels 21:25 vs Y channels 2:6)
         target_boxes = Y[:, 2:6]
 
-        epsilon = 1e-4
-        px1 = torch.min(output[:, 21], output[:, 23]) - epsilon
-        py1 = torch.min(output[:, 22], output[:, 24]) - epsilon
-        px2 = torch.max(output[:, 23], output[:, 21])
-        py2 = torch.max(output[:, 24], output[:, 22])
+        pred_boxes = output[:, 21:25]
 
-        valid_pred_boxes = torch.stack([px1, py1, px2, py2], dim=1)
-        pred_flat = valid_pred_boxes.permute(0, 2, 3, 1).reshape(-1, 4)
-        target_flat = target_boxes.permute(0, 2, 3, 1).reshape(-1, 4)
-        mask_flat = obj_mask.reshape(-1).float()
-
-        losses = complete_box_iou_loss(pred_flat, target_flat, reduction="none")  # shape: (N,)
-        box_loss = (losses * mask_flat).sum()
+        losses = complete_box_iou_loss(pred_boxes, target_boxes, reduction="none")  # shape: (N,)
+        box_loss = (losses * obj_mask).sum()
 
         total_loss =  ((
             obj_loss * self.obj_weight +

@@ -12,7 +12,7 @@ from select_device import select_device
 
 IMG_SIZE = 224
 GRID_SIZE = 7
-CONF_THRESHOLD = 0.50
+CONF_THRESHOLD = 0.30
 NMS_IOU_THRESHOLD = 0.45
 DEFAULT_DISPLAY_SIZE = 480  # Default square window size (e.g., 480x480)
 

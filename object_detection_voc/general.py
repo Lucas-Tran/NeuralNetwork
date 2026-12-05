@@ -9,8 +9,11 @@ from torchvision.ops import complete_box_iou_loss
 class YOLO_Loss(Module):
 
 
-    def __init__(self):
+    def __init__(self, obj_weight, class_weight, box_weight):
         super(YOLO_Loss, self).__init__()
+        self.obj_weight = obj_weight
+        self.class_weight = class_weight
+        self.box_weight = box_weight
 
         self.bce = BCEWithLogitsLoss(reduction="sum")
         self.ce = CrossEntropyLoss(reduction="none")
@@ -32,7 +35,7 @@ class YOLO_Loss(Module):
         pred_classes = output[:, 1:21]
         target_classes = (Y[:, 1]).long()
 
-        class_loss = self.ce(pred_classes, target_classes) * obj_mask
+        class_loss = (self.ce(pred_classes, target_classes) * obj_mask).sum()
 
         # 3. Bounding Box Loss (MSE on output channels 21:25 vs Y channels 2:6)
         target_boxes = Y[:, 2:6]
@@ -49,9 +52,13 @@ class YOLO_Loss(Module):
         mask_flat = obj_mask.reshape(-1).float()
 
         losses = complete_box_iou_loss(pred_flat, target_flat, reduction="none")  # shape: (N,)
-        box_loss = (losses * mask_flat)
+        box_loss = (losses * mask_flat).sum()
 
-        total_loss =  (((box_loss + class_loss.reshape(-1)).sum() + obj_loss) / batch_size)
+        total_loss =  ((
+            obj_loss * self.obj_weight +
+            class_loss * self.class_weight +
+            box_loss * self.box_weight
+        ) / batch_size)
         return total_loss
 
 def get_model():
@@ -66,7 +73,6 @@ def get_model():
         Conv2d(2048, 512, kernel_size=3, padding=1, bias=False),
         BatchNorm2d(512),
         LeakyReLU(0.1, inplace=True),
-        Dropout2d(p=0.3),
         Conv2d(512, 25, kernel_size=1)
     )
 

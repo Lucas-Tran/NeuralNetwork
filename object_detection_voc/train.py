@@ -53,7 +53,7 @@ if __name__ == "__main__":
         model,
         train_loader,
         dev_loader,
-        YOLO_Loss(),
+        YOLO_Loss(obj_weight=1.0, class_weight=1.0, box_weight=5.0),
         hyperparams_train,
         augmentation=aug
     )

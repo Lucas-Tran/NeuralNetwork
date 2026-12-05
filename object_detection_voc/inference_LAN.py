@@ -1,10 +1,12 @@
 import argparse
+import base64
 import socket
 import cv2
+import numpy as np
 import torch
 import torchvision.transforms.v2 as v2
 from torchvision.ops import nms
-from flask import Flask, Response
+from flask import Flask, jsonify, request
 from general import get_model
 
 import sys
@@ -35,22 +37,12 @@ app = Flask(__name__)
 
 
 def get_lan_ip():
-    """Finds your computer's local Wi-Fi/LAN IP address."""
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             s.connect(("8.8.8.8", 80))
             return s.getsockname()[0]
     except Exception:
         return "127.0.0.1"
-
-
-def crop_to_square(frame, square_size):
-    h, w = frame.shape[:2]
-    side = min(h, w)
-    top = (h - side) // 2
-    left = (w - side) // 2
-    cropped = frame[top : top + side, left : left + side]
-    return cv2.resize(cropped, (square_size, square_size), interpolation=cv2.INTER_LINEAR)
 
 
 def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
@@ -87,92 +79,171 @@ def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
             valid_classes.append(cls_id)
 
     if not boxes:
-        return [], [], []
+        return []
 
     keep = nms(
         torch.tensor(boxes, dtype=torch.float32),
         torch.tensor(valid_scores, dtype=torch.float32),
         NMS_IOU_THRESHOLD,
     )
-    return [boxes[i] for i in keep], [valid_scores[i] for i in keep], [valid_classes[i] for i in keep]
 
-
-def generate_frames(device, model, square_size, source):
-    cap = cv2.VideoCapture(source)
-    if not cap.isOpened():
-        raise RuntimeError(f"Could not open video source: {source}")
-
-    try:
-        with torch.no_grad():
-            while True:
-                ret, frame = cap.read()
-                if not ret:
-                    break
-
-                # Mirror only if using local webcam (integer index)
-                if isinstance(source, int):
-                    frame = cv2.flip(frame, 1)
-
-                frame = crop_to_square(frame, square_size)
-                rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                input_tensor = preprocess(rgb_frame).unsqueeze(0).to(device)
-
-                output = model(input_tensor)
-                boxes, scores, class_ids = decode_grid(output, square_size, square_size)
-
-                for (xmin, ymin, xmax, ymax), score, cls_id in zip(boxes, scores, class_ids):
-                    label = f"{VOC_CLASSES[cls_id]}: {score:.2f}"
-                    cv2.rectangle(frame, (xmin, ymin), (xmax, ymax), (0, 255, 0), 2)
-                    cv2.putText(
-                        frame, label, (xmin, max(ymin - 8, 15)),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2
-                    )
-
-                # Encode annotated frame as JPEG for MJPEG HTTP streaming
-                ok, buffer = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
-                if not ok:
-                    continue
-
-                yield (
-                    b"--frame\r\n"
-                    b"Content-Type: image/jpeg\r\n\r\n" + buffer.tobytes() + b"\r\n"
-                )
-    finally:
-        cap.release()
+    detections = []
+    for i in keep:
+        detections.append({
+            "box": boxes[i],
+            "label": VOC_CLASSES[valid_classes[i]],
+            "score": round(valid_scores[i], 2),
+        })
+    return detections
 
 
 @app.route("/")
 def index():
-    return """
+    size = app.config["SQUARE_SIZE"]
+    return f"""
+    <!DOCTYPE html>
     <html>
-      <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>YOLO LAN Detector</title>
-        <style>
-          body { margin: 0; background: #111; display: flex; justify-content: center; align-items: center; height: 100vh; }
-          img { max-width: 95vw; max-height: 95vh; border: 2px solid #00ff00; border-radius: 8px; }
-        </style>
-      </head>
-      <body>
-        <img src="/video_feed" />
-      </body>
+    <head>
+      <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+      <title>Phone YOLO Detector</title>
+      <style>
+        body {{
+          margin: 0; background: #111; color: #fff; font-family: sans-serif;
+          display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh;
+        }}
+        .container {{
+          position: relative; width: min(92vw, {size}px); height: min(92vw, {size}px);
+          border: 2px solid #00ff00; border-radius: 8px; overflow: hidden;
+        }}
+        video, canvas {{
+          position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover;
+        }}
+        #status {{ margin-top: 10px; font-size: 14px; color: #0f0; }}
+      </style>
+    </head>
+    <body>
+      <div class="container">
+        <video id="video" autoplay playsinline muted></video>
+        <canvas id="overlay" width="{size}" height="{size}"></canvas>
+      </div>
+      <div id="status">Starting phone camera...</div>
+
+      <script>
+        const SIZE = {size};
+        const video = document.getElementById("video");
+        const overlay = document.getElementById("overlay");
+        const ctx = overlay.getContext("2d");
+        const statusEl = document.getElementById("status");
+
+        // Offscreen canvas to center-crop and resize frames to SIZE x SIZE before sending
+        const sendCanvas = document.createElement("canvas");
+        sendCanvas.width = SIZE;
+        sendCanvas.height = SIZE;
+        const sendCtx = sendCanvas.getContext("2d");
+
+        async function startCamera() {{
+          try {{
+            // Request phone's rear camera ("environment")
+            const stream = await navigator.mediaDevices.getUserMedia({{
+              video: {{ facingMode: {{ ideal: "environment" }} }},
+              audio: false
+            }});
+            video.srcObject = stream;
+            await video.play();
+            statusEl.textContent = "Running live detection...";
+            requestAnimationFrame(processLoop);
+          }} catch (err) {{
+            statusEl.textContent = "Camera error: " + err.message;
+          }}
+        }}
+
+        let busy = false;
+        async function processLoop() {{
+          if (!busy && video.readyState === video.HAVE_ENOUGH_DATA) {{
+            busy = true;
+            const t0 = performance.now();
+
+            // Center-crop rectangular phone camera feed into a square
+            const vw = video.videoWidth;
+            const vh = video.videoHeight;
+            const side = Math.min(vw, vh);
+            const sx = (vw - side) / 2;
+            const sy = (vh - side) / 2;
+            sendCtx.drawImage(video, sx, sy, side, side, 0, 0, SIZE, SIZE);
+
+            const dataUrl = sendCanvas.toDataURL("image/jpeg", 0.75);
+
+            try {{
+              const res = await fetch("/predict", {{
+                method: "POST",
+                headers: {{ "Content-Type": "application/json" }},
+                body: JSON.stringify({{ image: dataUrl }})
+              }});
+              const data = await res.json();
+
+              // Draw bounding boxes on the transparent overlay canvas
+              ctx.clearRect(0, 0, SIZE, SIZE);
+              ctx.lineWidth = 3;
+              ctx.font = "bold 16px sans-serif";
+
+              for (const det of data.detections) {{
+                const [xmin, ymin, xmax, ymax] = det.box;
+                const text = `${{det.label}}: ${{det.score.toFixed(2)}}`;
+
+                ctx.strokeStyle = "#00ff00";
+                ctx.strokeRect(xmin, ymin, xmax - xmin, ymax - ymin);
+
+                ctx.fillStyle = "#00ff00";
+                ctx.fillText(text, xmin + 4, Math.max(ymin - 6, 18));
+              }}
+
+              const ms = Math.round(performance.now() - t0);
+              statusEl.textContent = `Latency: ${{ms}} ms (~${{Math.round(1000 / Math.max(ms, 1))}} FPS)`;
+            }} catch (e) {{
+              console.error(e);
+            }}
+            busy = false;
+          }}
+          requestAnimationFrame(processLoop);
+        }}
+
+        startCamera();
+      </script>
+    </body>
     </html>
     """
 
 
-@app.route("/video_feed")
-def video_feed():
-    return Response(
-        generate_frames(app.config["DEVICE"], app.config["MODEL"], app.config["SQUARE_SIZE"], app.config["SOURCE"]),
-        mimetype="multipart/x-mixed-replace; boundary=frame",
-    )
+@app.route("/predict", methods=["POST"])
+def predict():
+    data = request.get_json(silent=True)
+    if not data or "image" not in data:
+        return jsonify({"detections": []})
+
+    # Decode base64 JPEG sent from phone browser
+    header, encoded = data["image"].split(",", 1)
+    img_bytes = base64.b64decode(encoded)
+    np_arr = np.frombuffer(img_bytes, np.uint8)
+    frame = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
+
+    if frame is None:
+        return jsonify({"detections": []})
+
+    square_size = app.config["SQUARE_SIZE"]
+    rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+    input_tensor = preprocess(rgb_frame).unsqueeze(0).to(app.config["DEVICE"])
+
+    with torch.no_grad():
+        output = app.config["MODEL"](input_tensor)
+        detections = decode_grid(output, square_size, square_size)
+
+    return jsonify({"detections": detections})
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Run YOLO detector over LAN.")
-    parser.add_argument("--size", type=int, default=DEFAULT_DISPLAY_SIZE, help="Square frame size")
+    parser = argparse.ArgumentParser(description="Run YOLO detector using phone browser camera.")
+    parser.add_argument("--size", type=int, default=DEFAULT_DISPLAY_SIZE, help="Square capture size")
     parser.add_argument("--port", type=int, default=5000, help="LAN server port (default: 5000)")
-    parser.add_argument("--source", type=str, default="0", help="Camera index (0) or phone IP stream URL")
     args = parser.parse_args()
 
     device = select_device()
@@ -184,8 +255,8 @@ if __name__ == "__main__":
     app.config["DEVICE"] = device
     app.config["MODEL"] = model
     app.config["SQUARE_SIZE"] = args.size
-    app.config["SOURCE"] = int(args.source) if args.source.isdigit() else args.source
 
     lan_ip = get_lan_ip()
-    print(f"\nOpen on your phone (same Wi-Fi): http://{lan_ip}:{args.port}\n")
-    app.run(host="0.0.0.0", port=args.port, threaded=False)
+    print(f"\nOpen on your phone (same Wi-Fi): https://{lan_ip}:{args.port}\n")
+    # ssl_context="adhoc" enables HTTPS so mobile browsers allow camera access over LAN
+    app.run(host="0.0.0.0", port=args.port, ssl_context="adhoc")

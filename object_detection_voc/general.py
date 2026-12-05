@@ -4,18 +4,16 @@ from torch.utils.data import Dataset
 import torch
 from torchvision.datasets import VOCDetection, wrap_dataset_for_transforms_v2
 import torchvision.transforms.v2 as v2
+from torchvision.ops import complete_box_iou_loss
 
 class YOLO_Loss(Module):
 
 
-    def __init__(self, lambda_coord=5.0, lambda_noobj=0.5):
+    def __init__(self):
         super(YOLO_Loss, self).__init__()
-        self.lambda_coord = lambda_coord
-        self.lambda_noobj = lambda_noobj
 
-        self.mse = MSELoss(reduction="sum")
-        self.bce = BCEWithLogitsLoss(reduction="sum")
-        self.ce = CrossEntropyLoss(reduction="sum")
+        self.bce = BCEWithLogitsLoss()
+        self.ce = CrossEntropyLoss(reduction="none")
 
 
     def forward(self, output, Y):
@@ -23,44 +21,37 @@ class YOLO_Loss(Module):
         # Y shape:      (Batch, 6, 7, 7)  -> [obj_mask (0), class_idx (1), x (2), y (3), w (4), h (5)]
         batch_size = output.size(0)
         obj_mask = Y[:, 0] == 1.0  # Boolean mask (Batch, 7, 7)
-        noobj_mask = Y[:, 0] == 0.0  # Boolean mask (Batch, 7, 7)
 
         # 1. Objectness Loss (BCE on channel 0)
         pred_conf_logits = output[:, 0]
         target_conf = Y[:, 0]
 
-        obj_loss = self.bce(pred_conf_logits[obj_mask], target_conf[obj_mask])
-        noobj_loss = self.lambda_noobj * self.bce(pred_conf_logits[noobj_mask], target_conf[noobj_mask])
+        obj_loss = self.bce(pred_conf_logits, target_conf)
 
         # 2. Classification Loss (CE on channels 1:21 vs Y channel 1)
-        pred_classes = output[:, 1:21].permute(0, 2, 3, 1)[obj_mask]
-        target_classes = (Y[:, 1][obj_mask] - 1).long()
+        pred_classes = output[:, 1:21]
+        target_classes = (Y[:, 1]).long()
 
-        if target_classes.numel() > 0:
-            class_loss = self.ce(pred_classes, target_classes)
-        else:
-            class_loss = 0.0
+        class_loss = self.ce(pred_classes, target_classes) * obj_mask
 
         # 3. Bounding Box Loss (MSE on output channels 21:25 vs Y channels 2:6)
-        pred_xy = output[:, 21:23]
-        target_xy = Y[:, 2:4]
+        target_boxes = Y[:, 2:6]
 
-        pred_wh = output[:, 23:25]
-        target_wh = Y[:, 4:6]
+        epsilon = 1e-4
+        px1 = torch.min(output[:, 21], output[:, 23]) - epsilon
+        py1 = torch.min(output[:, 22], output[:, 24]) - epsilon
+        px2 = torch.max(output[:, 23], output[:, 21])
+        py2 = torch.max(output[:, 24], output[:, 22])
 
-        coord_mask = obj_mask.unsqueeze(1)
+        valid_pred_boxes = torch.stack([px1, py1, px2, py2], dim=1)
+        pred_flat = valid_pred_boxes.permute(0, 2, 3, 1).reshape(-1, 4)
+        target_flat = target_boxes.permute(0, 2, 3, 1).reshape(-1, 4)
+        mask_flat = obj_mask.reshape(-1).float()
 
-        xy_loss = self.mse(
-            pred_xy[coord_mask.expand_as(pred_xy)],
-            target_xy[coord_mask.expand_as(target_xy)]
-        )
-        wh_loss = self.mse(
-            pred_wh[coord_mask.expand_as(pred_wh)],
-            target_wh[coord_mask.expand_as(target_wh)]
-        )
-        coord_loss = self.lambda_coord * (xy_loss + wh_loss)
+        losses = complete_box_iou_loss(pred_flat, target_flat, reduction="none")  # shape: (N,)
+        box_loss = (losses * mask_flat)
 
-        total_loss = (coord_loss + obj_loss + noobj_loss + class_loss) / batch_size
+        total_loss = obj_loss + ((box_loss + class_loss.reshape(-1)).sum() / batch_size)
         return total_loss
 
 def get_model():
@@ -139,18 +130,27 @@ class YOLO_Dataset(Dataset):
             self.images[i] = img
 
             for box, label in zip(target["boxes"], target["labels"]):
-                xmin, ymin, xmax, ymax = box.tolist()
-                x_center = ((xmin + xmax) / 2.0) / IMG_SIZE
-                y_center = ((ymin + ymax) / 2.0) / IMG_SIZE
-                w = (xmax - xmin) / IMG_SIZE
-                h = (ymax - ymin) / IMG_SIZE
+                x_min, y_min, x_max, y_max = box.tolist()
+
+                x_min_norm = x_min / IMG_SIZE
+                y_min_norm = y_min / IMG_SIZE
+                x_max_norm = x_max / IMG_SIZE
+                y_max_norm = y_max / IMG_SIZE
+
+                x_center = (x_min_norm + x_max_norm) / 2.0
+                y_center = (y_min_norm + y_max_norm) / 2.0
 
                 gx = min(int(x_center * grid_size), grid_size - 1)
                 gy = min(int(y_center * grid_size), grid_size - 1)
-                x_offset = (x_center * grid_size) - gx
-                y_offset = (y_center * grid_size) - gy
 
-                self.targets[i, :, gy, gx] = torch.tensor([1, float(label), x_offset, y_offset, w, h])
+                x_min_cell = (x_min_norm * grid_size) - gx
+                y_min_cell = (y_min_norm * grid_size) - gy
+                x_max_cell = (x_max_norm * grid_size) - gx
+                y_max_cell = (y_max_norm * grid_size) - gy
+
+                self.targets[i, :, gy, gx] = torch.tensor(
+                    [1, float(label - 1), x_min_cell, y_min_cell, x_max_cell, y_max_cell]
+                )
 
         print(f"Finished preloading '{split}'!")
 

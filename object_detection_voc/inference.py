@@ -60,8 +60,8 @@ def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
     scores = obj_probs * max_cls_probs                        # (7, 7)
 
     # 3. Decode center (cx, cy) and softplus dimensions (w, h) to match YOLO_Loss
-    cx = out[21]                                              # (7, 7)
-    cy = out[22]                                              # (7, 7)
+    cx = F.sigmoid(out[21])                                              # (7, 7)
+    cy = F.sigmoid(out[22])                                              # (7, 7)
     w = F.softplus(out[23])                                   # (7, 7)
     h = F.softplus(out[24])                                   # (7, 7)
 

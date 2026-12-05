@@ -41,7 +41,7 @@ class YOLO_Loss(Module):
         # 3. Bounding Box Loss (MSE on output channels 21:25 vs Y channels 2:6)
 
         size_softplus_half = F.softplus(output[:, 23:25]) / 2
-        center = output[:, 21:23]
+        center = F.sigmoid(output[:, 21:23])
 
         pred_boxes = torch.cat([center - size_softplus_half, center + size_softplus_half], dim=1)
         pred_boxes = pred_boxes.permute(0, 2, 3, 1)[obj_mask]

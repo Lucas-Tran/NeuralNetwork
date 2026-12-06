@@ -18,6 +18,9 @@
         "T_max": 25,
         "eta_min": 1e-6
       }
+    },
+    "loss_function": {
+      "obj_weight": 1.0, "class_weight": 1.0, "box_weight": 5.0
     }
   }
 }

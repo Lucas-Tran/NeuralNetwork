@@ -6,6 +6,7 @@ from torchvision.datasets import VOCDetection, wrap_dataset_for_transforms_v2
 import torchvision.transforms.v2 as v2
 from torchvision.ops import complete_box_iou_loss
 import torch.nn.functional as F
+import random
 
 class YOLO_Loss(Module):
 
@@ -107,10 +108,15 @@ transforms = {
     ]),
 }
 
+spatial_aug = v2.Compose([
+    v2.RandomHorizontalFlip(p=0.5),
+    v2.RandomAffine(degrees=10, translate=(0.1, 0.1), scale=(0.85, 1.15)),
+    v2.SanitizeBoundingBoxes(min_size=1.0), # Removes boxes clipped out of frame
+])
+
 class YOLO_Dataset(Dataset):
     def __init__(self, split="train", grid_size=GRID_SIZE):
         super().__init__()
-
 
         dataset = wrap_dataset_for_transforms_v2(
             VOCDetection(
@@ -123,24 +129,26 @@ class YOLO_Dataset(Dataset):
             target_keys=("boxes", "labels")
         )
 
-        # Pre-allocate tensors in RAM for fast, zero-overhead indexing
         num_samples = len(dataset)
-        self.images = torch.empty((num_samples, 3, IMG_SIZE, IMG_SIZE), dtype=torch.float32)
-        self.targets = torch.zeros((num_samples, 6, grid_size, grid_size), dtype=torch.float32)
+        # Double capacity only for training
+        total_samples = num_samples * 2 if split == "train" else num_samples
+
+        self.images = torch.empty((total_samples, 3, IMG_SIZE, IMG_SIZE), dtype=torch.float32)
+        self.targets = torch.zeros((total_samples, 6, grid_size, grid_size), dtype=torch.float32)
         self.targets[:, 4:6, :, :] = 1.0
 
-        print(f"Preloading {num_samples} '{split}' samples into RAM...")
-        for i in range(num_samples):
-            img, target = dataset[i]
-            self.images[i] = img
+        print(f"Preloading {total_samples} '{split}' samples into RAM...")
 
+        # Helper to encode image + boxes into grid target
+        def store_sample(slot_idx, img, target):
+            self.images[slot_idx] = img
             for box, label in zip(target["boxes"], target["labels"]):
                 x_min, y_min, x_max, y_max = box.tolist()
 
-                x_min_norm = x_min / IMG_SIZE
-                x_max_norm = x_max / IMG_SIZE
-                y_min_norm = y_min / IMG_SIZE
-                y_max_norm = y_max / IMG_SIZE
+                x_min_norm = max(0.0, min(1.0, x_min / IMG_SIZE))
+                x_max_norm = max(0.0, min(1.0, x_max / IMG_SIZE))
+                y_min_norm = max(0.0, min(1.0, y_min / IMG_SIZE))
+                y_max_norm = max(0.0, min(1.0, y_max / IMG_SIZE))
 
                 if (x_max_norm - x_min_norm) < 1e-3 or (y_max_norm - y_min_norm) < 1e-3 or not (1 <= int(label) <= 20):
                     continue
@@ -151,9 +159,22 @@ class YOLO_Dataset(Dataset):
                 gx = min(int(x_center_norm * grid_size), grid_size - 1)
                 gy = min(int(y_center_norm * grid_size), grid_size - 1)
 
-                self.targets[i, :, gy, gx] = torch.tensor(
+                self.targets[slot_idx, :, gy, gx] = torch.tensor(
                     [1, float(label - 1), x_min_norm, y_min_norm, x_max_norm, y_max_norm]
                 )
+
+        # 1. First half: original examples
+        for i in range(num_samples):
+            img, target = dataset[i]
+            store_sample(i, img, target)
+
+        # 2. Second half (train only): random examples + spatial augmentations
+        if split == "train":
+            for i in range(num_samples, total_samples):
+                rand_idx = random.randint(0, num_samples - 1)
+                img, target = dataset[rand_idx]
+                img_aug, target_aug = spatial_aug(img, target)
+                store_sample(i, img_aug, target_aug)
 
         print(f"Finished preloading '{split}'!")
 

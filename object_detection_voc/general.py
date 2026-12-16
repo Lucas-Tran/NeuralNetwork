@@ -82,6 +82,9 @@ class YOLOv8GridDetector(Module):
             if k.startswith(("backbone.8.", "backbone.9.", "detection_head."))
         }
 
+    def load_state_dict(self, state_dict, strict=False, assign=False):
+        return super().load_state_dict(state_dict, strict=False, assign=assign)
+
 def get_model():
     yolo = YOLO("yolov8n.pt")
     backbone = Sequential(*list(yolo.model.model[:10]))  # Layers 0–9 (ends with SPPF)

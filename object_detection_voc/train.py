@@ -44,7 +44,9 @@ if __name__ == "__main__":
     )
 
     aug = K.AugmentationSequential(
-        K.ColorJiggle(brightness=0.2, contrast=0.2, saturation=0.2, hue=0.05, p=0.8),
+        K.ColorJiggle(brightness=0.3, contrast=0.3, saturation=0.3, hue=0.1, p=0.8),
+        K.RandomGrayscale(p=0.15),
+        K.RandomGaussianBlur((3, 3), (0.1, 2.0), p=0.2),
         data_keys=["input"]
     ).to(device)
 

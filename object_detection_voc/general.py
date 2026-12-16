@@ -96,11 +96,11 @@ def get_model():
         param.requires_grad = True
 
     detection_head = Sequential(
-        Conv2d(256, 512, kernel_size=3, padding=1, bias=False),
-        BatchNorm2d(512),
+        Conv2d(256, 256, kernel_size=3, padding=1, bias=False),
+        BatchNorm2d(256),
         LeakyReLU(0.1, inplace=True),
         Dropout2d(0.4),
-        Conv2d(512, 25, kernel_size=1)
+        Conv2d(256, 25, kernel_size=1)
     )
 
     return YOLOv8GridDetector(backbone, detection_head)
@@ -133,7 +133,7 @@ class YOLO_Dataset(Dataset):
 
         dataset = wrap_dataset_for_transforms_v2(
             VOCDetection(
-                ".",
+                "/content/datasets/VOC",
                 year="2012",
                 image_set=split,
                 download=True,

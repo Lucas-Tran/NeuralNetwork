@@ -61,8 +61,8 @@ def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
     # 3. Decode center (cx, cy) and softplus dimensions (w, h) to match YOLO_Loss
     cx = F.sigmoid(out[21])                                              # (7, 7)
     cy = F.sigmoid(out[22])                                              # (7, 7)
-    w = F.softplus(out[23])                                   # (7, 7)
-    h = F.softplus(out[24])                                   # (7, 7)
+    w = F.sigmoid(out[23])                                   # (7, 7)
+    h = F.sigmoid(out[24])                                   # (7, 7)
 
     x_min_grid = cx - w / 2.0
     y_min_grid = cy - h / 2.0

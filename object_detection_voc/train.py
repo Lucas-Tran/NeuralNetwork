@@ -30,6 +30,7 @@ if __name__ == "__main__":
         batch_size=hyperparams_data["batch_size"],
         shuffle=True,
         num_workers=hyperparams_data["num_workers"],
+        persistent_workers=hyperparams_data["num_workers"] > 0,
         pin_memory=pin_memory
     )
 
@@ -38,6 +39,7 @@ if __name__ == "__main__":
         batch_size=hyperparams_data["batch_size"],
         shuffle=False,
         num_workers=hyperparams_data["num_workers"],
+        persistent_workers=hyperparams_data["num_workers"] > 0,
         pin_memory=pin_memory
     )
 

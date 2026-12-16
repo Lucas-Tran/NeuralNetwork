@@ -4,23 +4,25 @@
     "num_workers": 4
   },
   "train": {
-    "epochs": 25,
+    "epochs": 35,
     "optimizer": {
       "type": "AdamW",
       "kwargs": {
-        "lr": 1e-4,
-        "weight_decay": 1e-2
+        "lr": 3e-4,
+        "weight_decay": 1e-3
       }
     },
     "scheduler": {
       "type": "CosineAnnealingLR",
       "kwargs": {
-        "T_max": 25,
+        "T_max": 35,
         "eta_min": 1e-6
       }
     }
   },
   "loss_function": {
-    "obj_weight": 1.0, "class_weight": 1.0, "box_weight": 5.0
+    "obj_weight": 1.0,
+    "class_weight": 1.0,
+    "box_weight": 5.0
   }
 }

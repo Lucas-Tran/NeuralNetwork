@@ -1,5 +1,4 @@
 from torch.nn import *
-from torchvision.models import resnet50, ResNet50_Weights
 from torch.utils.data import Dataset
 import torch
 from torchvision.datasets import VOCDetection, wrap_dataset_for_transforms_v2
@@ -7,6 +6,7 @@ import torchvision.transforms.v2 as v2
 from torchvision.ops import complete_box_iou_loss
 import torch.nn.functional as F
 import random
+from ultralytics import YOLO
 
 class YOLO_Loss(Module):
 
@@ -60,39 +60,49 @@ class YOLO_Loss(Module):
         ) / batch_size)
         return total_loss
 
-def get_model():
-    model = resnet50(weights=ResNet50_Weights.DEFAULT)
-    for param in model.parameters():
-        param.requires_grad = False
+class YOLOv8GridDetector(Module):
+    def __init__(self, backbone, detection_head):
+        super().__init__()
+        self.backbone = backbone
+        self.detection_head = detection_head
 
-    for param in model.layer4.parameters():
+    def forward(self, x):
+        return self.detection_head(self.backbone(x))
+
+    def train(self, mode=True):
+        super().train(mode)
+        if mode:
+            self.backbone[:8].eval()  # Keep frozen layers' BatchNorm stats locked
+        return self
+
+    def state_dict(self, *args, **kwargs):
+        full_state = super().state_dict(*args, **kwargs)
+        return {
+            k: v for k, v in full_state.items()
+            if k.startswith(("backbone.8.", "backbone.9.", "detection_head."))
+        }
+
+def get_model():
+    yolo = YOLO("yolov8n.pt")
+    backbone = Sequential(*list(yolo.model.model[:10]))  # Layers 0–9 (ends with SPPF)
+
+    # 2. Freeze early layers, unfreeze the last two blocks (C2f + SPPF, layers 8 & 9)
+    for param in backbone.parameters():
+        param.requires_grad = False
+    for param in backbone[8:].parameters():
         param.requires_grad = True
 
     detection_head = Sequential(
-        Conv2d(2048, 512, kernel_size=3, padding=1, bias=False),
+        Conv2d(256, 512, kernel_size=3, padding=1, bias=False),
         BatchNorm2d(512),
         LeakyReLU(0.1, inplace=True),
         Conv2d(512, 25, kernel_size=1)
     )
 
-    model = Sequential(
-        model.conv1,
-        model.bn1,
-        model.relu,
-        model.maxpool,
-        model.layer1,
-        model.layer2,
-        model.layer3,
-        model.layer4,
-        detection_head
-    )
-    return model
+    return YOLOv8GridDetector(backbone, detection_head)
 
 IMG_SIZE = 224
 GRID_SIZE = 7
-
-IMAGENET_MEAN = torch.tensor([0.485, 0.456, 0.406], dtype=torch.float32)
-IMAGENET_STD = torch.tensor([0.229, 0.224, 0.225], dtype=torch.float32)
 
 transforms = {
     "train": v2.Compose([
@@ -103,8 +113,7 @@ transforms = {
     "val": v2.Compose([
         v2.ToImage(),
         v2.Resize((IMG_SIZE, IMG_SIZE), antialias=True),
-        v2.ToDtype(torch.float32, scale=True),
-        v2.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD),
+        v2.ToDtype(torch.float32, scale=True)
     ]),
 }
 

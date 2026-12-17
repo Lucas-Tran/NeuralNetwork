@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from select_device import select_device
-CONF_THRESHOLD = 0.30
+CONF_THRESHOLD = 0.20
 NMS_IOU_THRESHOLD = 0.45
 DEFAULT_DISPLAY_SIZE = 480  # Default square window size (e.g., 480x480)
 

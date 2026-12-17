@@ -99,7 +99,7 @@ def get_model():
         Conv2d(256, 256, kernel_size=3, padding=1, bias=False),
         BatchNorm2d(256),
         LeakyReLU(0.1, inplace=True),
-        Dropout2d(0.4),
+        Dropout2d(0.1),
         Conv2d(256, 25, kernel_size=1)
     )
 

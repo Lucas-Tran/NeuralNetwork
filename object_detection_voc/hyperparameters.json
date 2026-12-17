@@ -1,6 +1,6 @@
 {
   "data": {
-    "batch_size": 128,
+    "batch_size": 64,
     "num_workers": 4
   },
   "train": {
@@ -8,8 +8,8 @@
     "optimizer": {
       "type": "AdamW",
       "kwargs": {
-        "lr": 5e-4,
-        "weight_decay": 1e-2
+        "lr": 2e-4,
+        "weight_decay": 1e-3
       }
     },
     "scheduler": {
@@ -21,7 +21,7 @@
     }
   },
   "loss_function": {
-    "obj_weight": 5.0,
+    "obj_weight": 1.0,
     "class_weight": 1.0,
     "box_weight": 5.0
   }

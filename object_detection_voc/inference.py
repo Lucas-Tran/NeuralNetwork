@@ -3,15 +3,12 @@ import cv2
 import torch
 import torchvision.transforms.v2 as v2
 from torchvision.ops import nms
-from general import get_model
+from general import get_model, IMG_SIZE, GRID_SIZE
 
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from select_device import select_device
-
-IMG_SIZE = 224
-GRID_SIZE = 7
 CONF_THRESHOLD = 0.30
 NMS_IOU_THRESHOLD = 0.45
 DEFAULT_DISPLAY_SIZE = 480  # Default square window size (e.g., 480x480)

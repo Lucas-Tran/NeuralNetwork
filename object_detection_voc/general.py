@@ -105,8 +105,8 @@ def get_model():
 
     return YOLOv8GridDetector(backbone, detection_head)
 
-IMG_SIZE = 224
-GRID_SIZE = 7
+IMG_SIZE = 320
+GRID_SIZE = 10
 
 transforms = {
     "train": v2.Compose([

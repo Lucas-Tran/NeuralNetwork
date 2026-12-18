@@ -3,7 +3,7 @@ import cv2
 import torch
 import torchvision.transforms.v2 as v2
 from torchvision.ops import nms
-from general import get_model, IMG_SIZE, GRID_SIZE
+from general import get_model, IMG_SIZE, GRID_SIZE, decode_boxes
 
 import sys
 from pathlib import Path

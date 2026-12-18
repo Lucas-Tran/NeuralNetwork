@@ -22,7 +22,7 @@ def decode_boxes(raw_box_preds):
 
     # Local offset (0..1) + cell index (0..6), divided by 7 -> global [0, 1] center
     center = (torch.sigmoid(raw_box_preds[:, 0:2]) + grid_xy) / grid_size
-    size_half = torch.sigmoid(raw_box_preds[:, 2:4]) / 2.0
+    size_half = (torch.sigmoid(raw_box_preds[:, 2:4]) * 1.2) / 2.0
 
     return torch.cat([center - size_half, center + size_half], dim=1)
 
@@ -91,14 +91,14 @@ class YOLOv8GridDetector(Module):
     def train(self, mode=True):
         super().train(mode)
         if mode:
-            self.backbone[:8].eval()  # Keep frozen layers' BatchNorm stats locked
+            self.backbone[:6].eval()  # Keep frozen layers' BatchNorm stats locked
         return self
 
     def state_dict(self, *args, **kwargs):
         full_state = super().state_dict(*args, **kwargs)
         return {
             k: v for k, v in full_state.items()
-            if k.startswith(("backbone.8.", "backbone.9.", "detection_head."))
+            if k.startswith(("backbone.6.", "backbone.7.", "backbone.8.", "backbone.9.", "detection_head."))
         }
 
     def load_state_dict(self, state_dict, strict=False, assign=False):
@@ -111,7 +111,7 @@ def get_model():
     # 2. Freeze early layers, unfreeze the last two blocks (C2f + SPPF, layers 8 & 9)
     for param in backbone.parameters():
         param.requires_grad = False
-    for param in backbone[8:].parameters():
+    for param in backbone[6:].parameters():
         param.requires_grad = True
 
     detection_head = Sequential(

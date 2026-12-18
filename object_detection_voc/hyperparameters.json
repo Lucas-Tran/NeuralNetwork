@@ -11,7 +11,7 @@
         "weight_decay": 5e-3
       },
       "param_groups": [
-        ["backbone[8:]", {"lr": 1e-4}],
+        ["backbone[6:]", {"lr": 1e-4}],
         ["detection_head", {"lr": 1e-3}]
       ]
     },
@@ -25,7 +25,7 @@
   },
   "loss_function": {
     "obj_weight": 1.5,
-    "no_obj_weight": 0.25,
+    "no_obj_weight": 0.05,
     "class_weight": 1.0,
     "box_weight": 8.0
   }

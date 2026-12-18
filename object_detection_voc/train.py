@@ -50,7 +50,7 @@ if __name__ == "__main__":
         dev_loader,
         YOLO_Loss(**hyperparameters["loss_function"]),
         hyperparams_train,
-        augmentation=YOLO_Augmentation.to(device),
+        augmentation=YOLO_Augmentation().to(device),
         augment_target=True
     )
     torch.save(model.state_dict(), "model.pth")

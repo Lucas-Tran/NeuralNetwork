@@ -22,7 +22,7 @@ def _synchronize(device):
         torch.mps.synchronize()
 
 
-def gradient_decent(device, model, train_loader, dev_loader, cost_func, hyperparameters, error_func=None, augmentation=None):
+def gradient_decent(device, model, train_loader, dev_loader, cost_func, hyperparameters, error_func=None, augmentation=None, augment_target=False):
     epoch_indices = []
     training_costs = []
     dev_costs = []
@@ -79,7 +79,10 @@ def gradient_decent(device, model, train_loader, dev_loader, cost_func, hyperpar
                 X = X.to(device, non_blocking=use_cuda)
                 Y = Y.to(device, non_blocking=use_cuda)
                 if augmentation is not None:
-                    X = augmentation(X)
+                    if augment_target:
+                        X, Y = augmentation(X, Y)
+                    else:
+                        X = augmentation(X)
                 optimizer.zero_grad(set_to_none=True)
 
                 autocast = torch.autocast(device_type="cuda", dtype=amp_dtype) if use_cuda else nullcontext()

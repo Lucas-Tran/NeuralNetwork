@@ -1,8 +1,7 @@
 import json
 from torch.utils.data import DataLoader
 import torch
-from general import YOLO_Loss, get_model, YOLO_Dataset
-import kornia.augmentation as K
+from general import YOLO_Loss, get_model, YOLO_Dataset, YOLO_Augmentation
 
 import sys
 from pathlib import Path
@@ -43,13 +42,6 @@ if __name__ == "__main__":
         pin_memory=pin_memory
     )
 
-    aug = K.AugmentationSequential(
-        K.ColorJiggle(brightness=0.3, contrast=0.3, saturation=0.3, hue=0.1, p=0.8),
-        K.RandomGrayscale(p=0.15),
-        K.RandomGaussianBlur((3, 3), (0.1, 2.0), p=0.2),
-        data_keys=["input"]
-    ).to(device)
-
     model = get_model().to(device)
     gradient_decent(
         device,
@@ -58,6 +50,7 @@ if __name__ == "__main__":
         dev_loader,
         YOLO_Loss(**hyperparameters["loss_function"]),
         hyperparams_train,
-        augmentation=aug
+        augmentation=YOLO_Augmentation.to(device),
+        augment_target=True
     )
     torch.save(model.state_dict(), "model.pth")

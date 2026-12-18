@@ -4,9 +4,9 @@ import torch
 from torchvision.datasets import VOCDetection, wrap_dataset_for_transforms_v2
 import torchvision.transforms.v2 as v2
 from torchvision.ops import complete_box_iou_loss
-import torch.nn.functional as F
 import random
 from ultralytics import YOLO
+import kornia.augmentation as K
 
 def decode_boxes(raw_box_preds):
     """
@@ -136,12 +136,6 @@ transforms = {
     ]),
 }
 
-spatial_aug = v2.Compose([
-    v2.RandomHorizontalFlip(p=0.5),
-    v2.RandomAffine(degrees=10, translate=(0.1, 0.1), scale=(0.85, 1.15)),
-    v2.SanitizeBoundingBoxes(min_size=1.0), # Removes boxes clipped out of frame
-])
-
 class YOLO_Dataset(Dataset):
     def __init__(self, split="train", grid_size=GRID_SIZE):
         super().__init__()
@@ -158,14 +152,12 @@ class YOLO_Dataset(Dataset):
         )
 
         num_samples = len(dataset)
-        # Double capacity only for training
-        total_samples = num_samples * 2 if split == "train" else num_samples
 
-        self.images = torch.empty((total_samples, 3, IMG_SIZE, IMG_SIZE), dtype=torch.float32)
-        self.targets = torch.zeros((total_samples, 6, grid_size, grid_size), dtype=torch.float32)
+        self.images = torch.empty((num_samples, 3, IMG_SIZE, IMG_SIZE), dtype=torch.float32)
+        self.targets = torch.zeros((num_samples, 6, grid_size, grid_size), dtype=torch.float32)
         self.targets[:, 4:6, :, :] = 1.0
 
-        print(f"Preloading {total_samples} '{split}' samples into RAM...")
+        print(f"Preloading {num_samples} '{split}' samples into RAM...")
 
         # Helper to encode image + boxes into grid target
         def store_sample(slot_idx, img, target):
@@ -196,14 +188,6 @@ class YOLO_Dataset(Dataset):
             img, target = dataset[i]
             store_sample(i, img, target)
 
-        # 2. Second half (train only): random examples + spatial augmentations
-        if split == "train":
-            for i in range(num_samples, total_samples):
-                rand_idx = random.randint(0, num_samples - 1)
-                img, target = dataset[rand_idx]
-                img_aug, target_aug = spatial_aug(img, target)
-                store_sample(i, img_aug, target_aug)
-
         print(f"Finished preloading '{split}'!")
 
     def __len__(self):
@@ -211,3 +195,56 @@ class YOLO_Dataset(Dataset):
 
     def __getitem__(self, index):
         return self.images[index], self.targets[index]
+
+
+class YOLO_Augmentation(Module):
+    def __init__(self, img_size=IMG_SIZE, grid_size=GRID_SIZE):
+        super().__init__()
+        self.img_size = img_size
+        self.grid_size = grid_size
+
+        # Registered as a child nn.Module, so .to(device), .train(), and .eval() propagate automatically
+        self.aug = K.AugmentationSequential(
+            K.RandomHorizontalFlip(p=0.5),
+            K.RandomAffine(degrees=10, translate=(0.1, 0.1), scale=(0.85, 1.15), p=0.7),
+            K.ColorJiggle(brightness=0.3, contrast=0.3, saturation=0.3, hue=0.1, p=0.8),
+            K.RandomGrayscale(p=0.15),
+            K.RandomGaussianBlur((3, 3), (0.1, 1.2), p=0.15),
+            data_keys=["input", "bbox_xyxy"],
+        )
+
+    @torch.no_grad()
+    def build_grid_targets(self, boxes_xyxy, labels):
+        """Converts batch of pixel boxes (B, MAX_BOXES, 4) into grid tensor (B, 6, G, G)."""
+        B = boxes_xyxy.size(0)
+        device = boxes_xyxy.device
+        targets = torch.zeros((B, 6, self.grid_size, self.grid_size), device=device)
+
+        for b in range(B):
+            for box, lbl in zip(boxes_xyxy[b], labels[b]):
+                lbl_int = int(lbl.item())
+                if not (1 <= lbl_int <= 20):
+                    continue
+
+                x1, y1, x2, y2 = (box / self.img_size).clamp(0.0, 1.0).tolist()
+                if (x2 - x1) < 1e-3 or (y2 - y1) < 1e-3:
+                    continue
+
+                gx = min(int(((x1 + x2) / 2.0) * self.grid_size), self.grid_size - 1)
+                gy = min(int(((y1 + y2) / 2.0) * self.grid_size), self.grid_size - 1)
+                targets[b, :, gy, gx] = torch.tensor(
+                    [1.0, float(lbl_int - 1), x1, y1, x2, y2], device=device
+                )
+        return targets
+
+    @torch.no_grad()
+    def forward(self, images, boxes, labels):
+        """
+        Automatically applies augmentations only when self.training is True,
+        then encodes boxes into (B, 6, G, G) grid targets.
+        """
+        if self.training:
+            images, boxes = self.aug(images, boxes)
+
+        targets = self.build_grid_targets(boxes, labels)
+        return images, targets

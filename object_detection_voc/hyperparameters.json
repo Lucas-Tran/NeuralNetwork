@@ -4,7 +4,7 @@
     "num_workers": 4
   },
   "train": {
-    "epochs": 15,
+    "epochs": 30,
     "optimizer": {
       "type": "AdamW",
       "kwargs": {
@@ -15,7 +15,7 @@
     "scheduler": {
       "type": "CosineAnnealingLR",
       "kwargs": {
-        "T_max": 15,
+        "T_max": 30,
         "eta_min": 1e-6
       }
     }

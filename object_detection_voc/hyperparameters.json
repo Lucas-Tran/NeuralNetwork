@@ -4,18 +4,18 @@
     "num_workers": 4
   },
   "train": {
-    "epochs": 40,
+    "epochs": 15,
     "optimizer": {
       "type": "AdamW",
       "kwargs": {
-        "lr": 2e-4,
-        "weight_decay": 1e-3
+        "lr": 1e-4,
+        "weight_decay": 5e-3
       }
     },
     "scheduler": {
       "type": "CosineAnnealingLR",
       "kwargs": {
-        "T_max": 40,
+        "T_max": 15,
         "eta_min": 1e-6
       }
     }

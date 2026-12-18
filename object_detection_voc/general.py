@@ -213,27 +213,48 @@ class YOLO_Augmentation(Module):
         )
 
     @torch.no_grad()
+    @torch.no_grad()
     def build_grid_targets(self, Y_raw):
-        """Converts (B, MAX_BOXES, 5) [label, x1, y1, x2, y2] -> grid tensor (B, 6, G, G)."""
-        B = Y_raw.size(0)
+        """
+        Fully vectorized GPU grid encoder: (B, MAX_BOXES, 5) -> (B, 6, G, G).
+        Zero Python loops and zero GPU->CPU .item() syncs.
+        """
+        B, N, _ = Y_raw.shape
+        G = self.grid_size
         device = Y_raw.device
-        targets = torch.zeros((B, 6, self.grid_size, self.grid_size), device=device)
+        targets = torch.zeros((B, 6, G, G), device=device)
 
-        for b in range(B):
-            for row in Y_raw[b]:
-                lbl_int = int(row[0].item())
-                if not (1 <= lbl_int <= 20):
-                    continue
+        labels = Y_raw[..., 0].long()  # (B, N)
+        boxes = (Y_raw[..., 1:5] / self.img_size).clamp(0.0, 1.0)
+        x1, y1, x2, y2 = boxes.unbind(dim=-1)  # each (B, N)
 
-                x1, y1, x2, y2 = (row[1:5] / self.img_size).clamp(0.0, 1.0).tolist()
-                if (x2 - x1) < 1e-3 or (y2 - y1) < 1e-3:
-                    continue
+        # Valid boxes: class in 1..20 and width/height >= 1e-3
+        valid = (labels >= 1) & (labels <= 20) & ((x2 - x1) >= 1e-3) & ((y2 - y1) >= 1e-3)
+        if not valid.any():
+            return targets
 
-                gx = min(int(((x1 + x2) / 2.0) * self.grid_size), self.grid_size - 1)
-                gy = min(int(((y1 + y2) / 2.0) * self.grid_size), self.grid_size - 1)
-                targets[b, :, gy, gx] = torch.tensor(
-                    [1.0, float(lbl_int - 1), x1, y1, x2, y2], device=device
-                )
+        # Compute grid indices gx, gy in [0, G - 1]
+        gx = (((x1 + x2) * 0.5) * G).long().clamp(0, G - 1)
+        gy = (((y1 + y2) * 0.5) * G).long().clamp(0, G - 1)
+
+        # Batch indices for scatter assignment
+        b_idx = torch.arange(B, device=device).unsqueeze(1).expand(B, N)
+
+        # Filter down to only valid boxes (M,)
+        vb = b_idx[valid]
+        vgy = gy[valid]
+        vgx = gx[valid]
+
+        packed = torch.stack([
+            torch.ones_like(labels[valid], dtype=torch.float32),
+            (labels[valid] - 1).float(),
+            x1[valid],
+            y1[valid],
+            x2[valid],
+            y2[valid],
+        ], dim=-1)  # (M, 6)
+
+        targets[vb, :, vgy, vgx] = packed
         return targets
 
     @torch.no_grad()

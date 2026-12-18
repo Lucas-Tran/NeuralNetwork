@@ -8,6 +8,24 @@ import torch.nn.functional as F
 import random
 from ultralytics import YOLO
 
+def decode_boxes(raw_box_preds):
+    """
+    Converts cell-local predictions (tx, ty, tw, th) into global [0, 1] (x_min, y_min, x_max, y_max).
+    """
+    grid_size = raw_box_preds.size(2)
+    gy, gx = torch.meshgrid(
+        torch.arange(grid_size, device=raw_box_preds.device, dtype=raw_box_preds.dtype),
+        torch.arange(grid_size, device=raw_box_preds.device, dtype=raw_box_preds.dtype),
+        indexing="ij"
+    )
+    grid_xy = torch.stack([gx, gy], dim=0).unsqueeze(0)  # (1, 2, 7, 7)
+
+    # Local offset (0..1) + cell index (0..6), divided by 7 -> global [0, 1] center
+    center = (torch.sigmoid(raw_box_preds[:, 0:2]) + grid_xy) / grid_size
+    size_half = torch.sigmoid(raw_box_preds[:, 2:4]) / 2.0
+
+    return torch.cat([center - size_half, center + size_half], dim=1)
+
 class YOLO_Loss(Module):
 
 
@@ -41,10 +59,7 @@ class YOLO_Loss(Module):
 
         # 3. Bounding Box Loss (MSE on output channels 21:25 vs Y channels 2:6)
 
-        size_softplus_half = F.sigmoid(output[:, 23:25]) / 2
-        center = F.sigmoid(output[:, 21:23])
-
-        pred_boxes = torch.cat([center - size_softplus_half, center + size_softplus_half], dim=1)
+        pred_boxes = decode_boxes(output[:, 21:25])
         pred_boxes = pred_boxes.permute(0, 2, 3, 1)[obj_mask]
         target_boxes = Y[:, 2:6].permute(0, 2, 3, 1)[obj_mask]
 
@@ -105,7 +120,7 @@ def get_model():
 
     return YOLOv8GridDetector(backbone, detection_head)
 
-IMG_SIZE = 240
+IMG_SIZE = 224
 GRID_SIZE = 7
 
 transforms = {

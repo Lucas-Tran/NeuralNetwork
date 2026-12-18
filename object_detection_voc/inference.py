@@ -41,7 +41,6 @@ import torch.nn.functional as F
 def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
     """
     Converts (1, 25, 7, 7) model output into pixel-space bounding boxes, scores, and class IDs.
-    Channel layout: [obj_logit (0), class_0..19 (1:21), cx (21), cy (22), raw_w (23), raw_h (24)]
     """
     out = output.squeeze(0)  # (25, 7, 7)
 
@@ -55,16 +54,10 @@ def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
     # Combined confidence score
     scores = obj_probs * max_cls_probs                        # (7, 7)
 
-    # 3. Decode center (cx, cy) and softplus dimensions (w, h) to match YOLO_Loss
-    cx = F.sigmoid(out[21])                                              # (7, 7)
-    cy = F.sigmoid(out[22])                                              # (7, 7)
-    w = F.sigmoid(out[23])                                   # (7, 7)
-    h = F.sigmoid(out[24])                                   # (7, 7)
-
-    x_min_grid = cx - w / 2.0
-    y_min_grid = cy - h / 2.0
-    x_max_grid = cx + w / 2.0
-    y_max_grid = cy + h / 2.0
+    # 3. Use the EXACT same decode_boxes() function from general.py
+    # output[:, 21:25] has shape (1, 4, 7, 7) -> returns global [0, 1] (x_min, y_min, x_max, y_max)
+    decoded = decode_boxes(output[:, 21:25]).squeeze(0)       # (4, 7, 7)
+    x_min_grid, y_min_grid, x_max_grid, y_max_grid = decoded[0], decoded[1], decoded[2], decoded[3]
 
     boxes, valid_scores, valid_classes = [], [], []
 
@@ -76,7 +69,6 @@ def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
 
             cls_id = cls_indices[gy, gx].item() + 1
 
-            # Coordinates are already image-normalized [0, 1]—do NOT add gx/gy or divide by GRID_SIZE
             x_min_norm = x_min_grid[gy, gx].item()
             y_min_norm = y_min_grid[gy, gx].item()
             x_max_norm = x_max_grid[gy, gx].item()

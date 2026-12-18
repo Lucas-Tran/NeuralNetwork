@@ -32,7 +32,7 @@ class YOLO_Loss(Module):
     def __init__(self, obj_weight, no_obj_weight, class_weight, box_weight):
         super(YOLO_Loss, self).__init__()
         self.obj_weight = obj_weight
-        self.no_object_weight = no_obj_weight
+        self.no_obj_weight = no_obj_weight
         self.class_weight = class_weight
         self.box_weight = box_weight
 

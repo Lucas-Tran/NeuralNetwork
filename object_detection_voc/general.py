@@ -203,7 +203,6 @@ class YOLO_Augmentation(Module):
         self.img_size = img_size
         self.grid_size = grid_size
 
-        # Registered as a child nn.Module, so .to(device), .train(), and .eval() propagate automatically
         self.aug = K.AugmentationSequential(
             K.RandomHorizontalFlip(p=0.5),
             K.RandomAffine(degrees=10, translate=(0.1, 0.1), scale=(0.85, 1.15), p=0.7),
@@ -214,19 +213,19 @@ class YOLO_Augmentation(Module):
         )
 
     @torch.no_grad()
-    def build_grid_targets(self, boxes_xyxy, labels):
-        """Converts batch of pixel boxes (B, MAX_BOXES, 4) into grid tensor (B, 6, G, G)."""
-        B = boxes_xyxy.size(0)
-        device = boxes_xyxy.device
+    def build_grid_targets(self, Y_raw):
+        """Converts (B, MAX_BOXES, 5) [label, x1, y1, x2, y2] -> grid tensor (B, 6, G, G)."""
+        B = Y_raw.size(0)
+        device = Y_raw.device
         targets = torch.zeros((B, 6, self.grid_size, self.grid_size), device=device)
 
         for b in range(B):
-            for box, lbl in zip(boxes_xyxy[b], labels[b]):
-                lbl_int = int(lbl.item())
+            for row in Y_raw[b]:
+                lbl_int = int(row[0].item())
                 if not (1 <= lbl_int <= 20):
                     continue
 
-                x1, y1, x2, y2 = (box / self.img_size).clamp(0.0, 1.0).tolist()
+                x1, y1, x2, y2 = (row[1:5] / self.img_size).clamp(0.0, 1.0).tolist()
                 if (x2 - x1) < 1e-3 or (y2 - y1) < 1e-3:
                     continue
 
@@ -238,13 +237,16 @@ class YOLO_Augmentation(Module):
         return targets
 
     @torch.no_grad()
-    def forward(self, images, boxes, labels):
+    def forward(self, X, Y):
         """
-        Automatically applies augmentations only when self.training is True,
-        then encodes boxes into (B, 6, G, G) grid targets.
+        X: (B, 3, H, W)
+        Y: (B, MAX_BOXES, 5) -> [label, x1, y1, x2, y2]
+        Returns: (X_aug, Y_grid) where Y_grid has shape (B, 6, G, G)
         """
-        if self.training:
-            images, boxes = self.aug(images, boxes)
+        labels = Y[..., 0:1]          # (B, MAX_BOXES, 1)
+        boxes = Y[..., 1:5]           # (B, MAX_BOXES, 4)
+        X, boxes = self.aug(X, boxes)
+        Y = torch.cat([labels, boxes], dim=-1)
 
-        targets = self.build_grid_targets(boxes, labels)
-        return images, targets
+        targets = self.build_grid_targets(Y)
+        return X, targets

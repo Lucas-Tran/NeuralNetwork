@@ -21,8 +21,9 @@
     }
   },
   "loss_function": {
-    "obj_weight": 1.0,
+    "obj_weight": 1.5,
+    "no_obj_weight": 0.5,
     "class_weight": 1.0,
-    "box_weight": 5.0
+    "box_weight": 8.0
   }
 }

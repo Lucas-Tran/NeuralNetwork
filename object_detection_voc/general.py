@@ -29,9 +29,10 @@ def decode_boxes(raw_box_preds):
 class YOLO_Loss(Module):
 
 
-    def __init__(self, obj_weight, class_weight, box_weight):
+    def __init__(self, obj_weight, no_obj_weight, class_weight, box_weight):
         super(YOLO_Loss, self).__init__()
         self.obj_weight = obj_weight
+        self.no_object_weight = no_object_weight
         self.class_weight = class_weight
         self.box_weight = box_weight
 
@@ -49,7 +50,8 @@ class YOLO_Loss(Module):
         pred_conf_logits = output[:, 0]
         target_conf = Y[:, 0]
 
-        obj_loss = self.bce(pred_conf_logits, target_conf)
+        obj_loss = self.bce(pred_conf_logits, target_conf) * obj_mask
+        no_obj_loss = self.bce(pred_conf_logits, target_conf) * ~obj_mask
 
         # 2. Classification Loss (CE on channels 1:21 vs Y channel 1)
         pred_classes = output[:, 1:21]
@@ -60,16 +62,17 @@ class YOLO_Loss(Module):
         # 3. Bounding Box Loss (MSE on output channels 21:25 vs Y channels 2:6)
 
         pred_boxes = decode_boxes(output[:, 21:25])
-        pred_boxes = pred_boxes.permute(0, 2, 3, 1)[obj_mask]
-        target_boxes = Y[:, 2:6].permute(0, 2, 3, 1)[obj_mask]
+        pred_boxes = pred_boxes.permute(0, 2, 3, 1)
+        target_boxes = Y[:, 2:6].permute(0, 2, 3, 1)
 
         if pred_boxes.numel() > 0:
-            box_loss = complete_box_iou_loss(pred_boxes, target_boxes, reduction="sum")
+            box_loss = complete_box_iou_loss(pred_boxes, target_boxes, reduction="sum") * obj_mask
         else:
             box_loss = torch.tensor(0.0, device=output.device)
 
         total_loss =  ((
             obj_loss * self.obj_weight +
+            no_obj_loss * self.no_obj_weight +
             class_loss * self.class_weight +
             box_loss * self.box_weight
         ) / batch_size)

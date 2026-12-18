@@ -237,16 +237,26 @@ class YOLO_Augmentation(Module):
         return targets
 
     @torch.no_grad()
-    def forward(self, X, Y):
+    def forward(self, X, Y_grid):
         """
-        X: (B, 3, H, W)
-        Y: (B, MAX_BOXES, 5) -> [label, x1, y1, x2, y2]
-        Returns: (X_aug, Y_grid) where Y_grid has shape (B, 6, G, G)
+        Accepts Y_grid of shape (B, 6, G, G) directly from your existing YOLO_Dataset!
         """
-        labels = Y[..., 0:1]          # (B, MAX_BOXES, 1)
-        boxes = Y[..., 1:5]           # (B, MAX_BOXES, 4)
-        X, boxes = self.aug(X, boxes)
-        Y = torch.cat([labels, boxes], dim=-1)
+        B, _, G, _ = Y_grid.shape
+        device = Y_grid.device
 
-        targets = self.build_grid_targets(Y)
-        return X, targets
+        # Flatten (B, 6, G, G) -> (B, G*G, 6)
+        flat = Y_grid.permute(0, 2, 3, 1).reshape(B, G * G, 6)
+        obj_mask = flat[..., 0:1] == 1.0  # (B, 49, 1)
+        labels = torch.where(obj_mask, flat[..., 1:2] + 1.0, torch.zeros_like(flat[..., 1:2]))
+
+        # Convert normalized [0, 1] boxes -> pixel [0, img_size] boxes, with dummy [0, 0, 1, 1] for empty cells
+        pixel_boxes = flat[..., 2:6] * self.img_size
+        dummy_boxes = torch.tensor([0.0, 0.0, 1.0, 1.0], device=device).expand_as(pixel_boxes)
+        safe_boxes = torch.where(obj_mask.expand_as(pixel_boxes), pixel_boxes, dummy_boxes)
+
+        # Augment images & boxes together on GPU
+        X, aug_boxes = self.aug(X, safe_boxes)
+
+        # Re-encode augmented boxes back into (B, 6, G, G) grid targets
+        Y_raw = torch.cat([labels, aug_boxes], dim=-1)
+        return X, self.build_grid_targets(Y_raw)

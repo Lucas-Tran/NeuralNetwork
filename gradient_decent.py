@@ -42,17 +42,25 @@ def gradient_decent(device, model, train_loader, dev_loader, cost_func, hyperpar
         torch.backends.cuda.matmul.allow_tf32 = True
         torch.backends.cudnn.allow_tf32 = True
 
+    if "param_groups" in hyperparameters["optimizer"]:
+        param_groups = []
+        for (group, group_kwargs) in hyperparameters["optimizer"]["param_groups"]:
+            sub_module = eval(f"model.{group}", {"__builtins__": {}}, {"model": model})
+            param_groups.append({"params": sub_module.parameters(), **group_kwargs})
+    else:
+        param_groups = model.parameters()
+
     match hyperparameters["optimizer"]["type"]:
         case "SGD":
-            optimizer = torch.optim.SGD(model.parameters(), **hyperparameters["optimizer"]["kwargs"])
+            optimizer = torch.optim.SGD(param_groups, **hyperparameters["optimizer"]["kwargs"])
         case "ASGD":
-            optimizer = torch.optim.ASGD(model.parameters(), **hyperparameters["optimizer"]["kwargs"])
+            optimizer = torch.optim.ASGD(param_groups, **hyperparameters["optimizer"]["kwargs"])
         case "RMSprop":
-            optimizer = torch.optim.RMSprop(model.parameters(), **hyperparameters["optimizer"]["kwargs"])
+            optimizer = torch.optim.RMSprop(param_groups, **hyperparameters["optimizer"]["kwargs"])
         case "Adam":
-            optimizer = torch.optim.Adam(model.parameters(), **hyperparameters["optimizer"]["kwargs"], fused=use_cuda)
+            optimizer = torch.optim.Adam(param_groups, **hyperparameters["optimizer"]["kwargs"], fused=use_cuda)
         case "AdamW":
-            optimizer = torch.optim.AdamW(model.parameters(), **hyperparameters["optimizer"]["kwargs"], fused=use_cuda)
+            optimizer = torch.optim.AdamW(param_groups, **hyperparameters["optimizer"]["kwargs"], fused=use_cuda)
         case _:
             raise ValueError(f"Unsupported optimizer: {hyperparameters["optimizer"]["type"]}")
 

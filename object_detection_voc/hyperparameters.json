@@ -10,7 +10,11 @@
       "kwargs": {
         "lr": 1e-4,
         "weight_decay": 5e-3
-      }
+      },
+      "param_groups": [
+        ["backbone[8:]", {"lr": 1e-4}],
+        ["detection_head", {"lr": 1e-3}]
+      ]
     },
     "scheduler": {
       "type": "CosineAnnealingLR",

@@ -50,8 +50,8 @@ class YOLO_Loss(Module):
         pred_conf_logits = output[:, 0]
         target_conf = Y[:, 0]
 
-        obj_loss = self.bce(pred_conf_logits, target_conf) * obj_mask
-        no_obj_loss = self.bce(pred_conf_logits, target_conf) * ~obj_mask
+        obj_loss = (self.bce(pred_conf_logits, target_conf) * obj_mask).sum()
+        no_obj_loss = (self.bce(pred_conf_logits, target_conf) * ~obj_mask).sum()
 
         # 2. Classification Loss (CE on channels 1:21 vs Y channel 1)
         pred_classes = output[:, 1:21]

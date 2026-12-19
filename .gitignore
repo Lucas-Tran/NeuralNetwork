@@ -25,4 +25,6 @@ MNIST/MNIST
 /.idea
 face_bin_classification/metrics.txt
 face_bin_classification/misclassified_test.png
+object_detection_voc/VOCtrainval_11-May-2012.tar
+object_detection_voc/yolov8n.pt
 face_bin_classification/misclassified_test_pt.png

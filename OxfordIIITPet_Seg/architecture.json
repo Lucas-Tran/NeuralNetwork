@@ -1,0 +1,60 @@
+{
+    "input": {"channels": 3},
+    "downsampling": [
+        {
+            "kernel_sizes": [3, 3],
+            "channels": [32, 32],
+            "activations": ["relu", "relu"],
+            "pooling": {"type": "max", "kernel_size": 2, "stride": 2}
+        },
+        {
+            "kernel_sizes": [3, 3],
+            "channels": [64, 64],
+            "activations": ["relu", "relu"],
+            "pooling": {"type": "max", "kernel_size": 2, "stride": 2}
+        },
+        {
+            "kernel_sizes": [3, 3],
+            "channels": [128, 128],
+            "activations": ["relu", "relu"],
+            "pooling": {"type": "max", "kernel_size": 2, "stride": 2}
+        },
+        {
+            "kernel_sizes": [3, 3],
+            "channels": [256, 256],
+            "activations": ["relu", "relu"],
+            "pooling": {"type": "max", "kernel_size": 2, "stride": 2}
+        }
+    ],
+    "bottommost": {
+        "kernel_sizes": [3, 3],
+        "channels": [512, 512],
+        "activations": ["relu", "relu"]
+    },
+    "upsampling": [
+        {
+            "trans_conv_channels": 256,
+            "kernel_sizes": [3, 3],
+            "channels": [256, 256],
+            "activations": ["relu", "relu"]
+        },
+        {
+            "trans_conv_channels": 128,
+            "kernel_sizes": [3, 3],
+            "channels": [128, 128],
+            "activations": ["relu", "relu"]
+        },
+        {
+            "trans_conv_channels": 64,
+            "kernel_sizes": [3, 3],
+            "channels": [64, 64],
+            "activations": ["relu", "relu"]
+        },
+        {
+            "trans_conv_channels": 32,
+            "kernel_sizes": [3, 3, 1],
+            "channels": [32, 32, 3],
+            "activations": ["relu", "relu", "linear"]
+        }
+    ]
+}

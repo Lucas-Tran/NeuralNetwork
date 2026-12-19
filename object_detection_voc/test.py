@@ -1,7 +1,9 @@
 import torch
 from torch.utils.data import DataLoader
 from torchvision.ops import box_iou, batched_nms
-from general import get_model, decode_boxes, YOLO_Dataset, IMG_SIZE, GRID_SIZE, anchor_boxes
+from general import IMG_SIZE, GRID_SIZE, anchor_boxes
+from YOLO_Dataset import YOLO_Dataset
+from YOLOv8GridDetector import YOLOv8GridDetector
 
 import sys
 from pathlib import Path
@@ -129,7 +131,7 @@ def evaluate_split(model, dataset, device, batch_size=64):
 
             # 3. Oracle Box Localization IoU (on positive anchor cells)
             anchor_wh = (anchor_boxes[:, 2:4] - anchor_boxes[:, 0:2]).view(1, -1, 2, 1, 1).to(device)
-            decoded_norm = decode_boxes(out_a[:, 21:25], anchor_wh[:, a]).clamp(0.0, 1.0)
+            decoded_norm = out_a[:, 21:25].clamp(0.0, 1.0)
 
             pred_boxes = decoded_norm.permute(0, 2, 3, 1)[obj_mask]
             gt_boxes = Y_a[:, 2:6].permute(0, 2, 3, 1)[obj_mask]
@@ -197,7 +199,7 @@ def evaluate_split(model, dataset, device, batch_size=64):
 
 def main():
     device = select_device()
-    model = get_model().to(device)
+    model = YOLOv8GridDetector().to(device)
     state_dict = torch.load("model.pth", map_location=device, weights_only=True)
     model.load_state_dict(state_dict, strict=False)
     model.eval()

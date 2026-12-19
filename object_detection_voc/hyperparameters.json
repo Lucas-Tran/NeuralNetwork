@@ -1,0 +1,32 @@
+{
+  "data": {
+    "batch_size": 32,
+    "num_workers": 4
+  },
+  "train": {
+    "epochs": 30,
+    "optimizer": {
+      "type": "AdamW",
+      "kwargs": {
+        "weight_decay": 5e-3
+      },
+      "param_groups": [
+        ["backbone[6:]", {"lr": 1e-4}],
+        ["detection_head", {"lr": 1e-3}]
+      ]
+    },
+    "scheduler": {
+      "type": "CosineAnnealingLR",
+      "kwargs": {
+        "T_max": 30,
+        "eta_min": 1e-6
+      }
+    }
+  },
+  "loss_function": {
+    "obj_weight": 1.5,
+    "no_obj_weight": 0.05,
+    "class_weight": 1.0,
+    "box_weight": 8.0
+  }
+}

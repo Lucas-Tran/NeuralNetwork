@@ -22,7 +22,7 @@ def _synchronize(device):
         torch.mps.synchronize()
 
 
-def gradient_decent(device, model, train_loader, dev_loader, cost_func, hyperparameters, error_func=None, augmentation=None):
+def gradient_decent(device, model, train_loader, dev_loader, cost_func, hyperparameters, error_func=None, augmentation=None, augment_target=False):
     epoch_indices = []
     training_costs = []
     dev_costs = []
@@ -42,17 +42,25 @@ def gradient_decent(device, model, train_loader, dev_loader, cost_func, hyperpar
         torch.backends.cuda.matmul.allow_tf32 = True
         torch.backends.cudnn.allow_tf32 = True
 
+    if "param_groups" in hyperparameters["optimizer"]:
+        param_groups = []
+        for (group, group_kwargs) in hyperparameters["optimizer"]["param_groups"]:
+            sub_module = eval(f"model.{group}", {"__builtins__": {}}, {"model": model})
+            param_groups.append({"params": sub_module.parameters(), **group_kwargs})
+    else:
+        param_groups = model.parameters()
+
     match hyperparameters["optimizer"]["type"]:
         case "SGD":
-            optimizer = torch.optim.SGD(model.parameters(), **hyperparameters["optimizer"]["kwargs"])
+            optimizer = torch.optim.SGD(param_groups, **hyperparameters["optimizer"]["kwargs"])
         case "ASGD":
-            optimizer = torch.optim.ASGD(model.parameters(), **hyperparameters["optimizer"]["kwargs"])
+            optimizer = torch.optim.ASGD(param_groups, **hyperparameters["optimizer"]["kwargs"])
         case "RMSprop":
-            optimizer = torch.optim.RMSprop(model.parameters(), **hyperparameters["optimizer"]["kwargs"])
+            optimizer = torch.optim.RMSprop(param_groups, **hyperparameters["optimizer"]["kwargs"])
         case "Adam":
-            optimizer = torch.optim.Adam(model.parameters(), **hyperparameters["optimizer"]["kwargs"], fused=use_cuda)
+            optimizer = torch.optim.Adam(param_groups, **hyperparameters["optimizer"]["kwargs"], fused=use_cuda)
         case "AdamW":
-            optimizer = torch.optim.AdamW(model.parameters(), **hyperparameters["optimizer"]["kwargs"], fused=use_cuda)
+            optimizer = torch.optim.AdamW(param_groups, **hyperparameters["optimizer"]["kwargs"], fused=use_cuda)
         case _:
             raise ValueError(f"Unsupported optimizer: {hyperparameters["optimizer"]["type"]}")
 
@@ -69,74 +77,83 @@ def gradient_decent(device, model, train_loader, dev_loader, cost_func, hyperpar
             raise ValueError(f"Unsupported scheduler: {hyperparameters["scheduler"]["type"]}")
 
     best_cost = float("inf")
-    for epoch in range(hyperparameters["epochs"]):
-        _synchronize(device)
-        model.train()
+    try:
+        for epoch in range(hyperparameters["epochs"]):
+            _synchronize(device)
+            model.train()
 
-        train_loss_total = torch.zeros((), device=device)
-        for X, Y in train_loader:
-
-            X = X.to(device, non_blocking=use_cuda)
-            Y = Y.to(device, non_blocking=use_cuda)
-            if augmentation is not None:
-                X = augmentation(X)
-            optimizer.zero_grad(set_to_none=True)
-
-            autocast = torch.autocast(device_type="cuda", dtype=amp_dtype) if use_cuda else nullcontext()
-            with autocast:
-                prediction = model(X)
-                current_cost = cost_func(prediction, Y)
-            train_loss_total += current_cost.detach() * X.size(0)
-
-            if scaler.is_enabled():
-                scaler.scale(current_cost).backward()
-                scaler.step(optimizer)
-                scaler.update()
-            else:
-                current_cost.backward()
-                optimizer.step()
-        scheduler.step()
-        _synchronize(device)
-        train_cost = (train_loss_total / len(train_loader.dataset)).item()
-
-        model.eval()
-
-        dev_loss_total = torch.zeros((), device=device)
-        with torch.no_grad():
-            for X, Y in dev_loader:
+            train_loss_total = torch.zeros((), device=device)
+            for X, Y in train_loader:
                 X = X.to(device, non_blocking=use_cuda)
                 Y = Y.to(device, non_blocking=use_cuda)
+                if augmentation is not None:
+                    if augment_target:
+                        X, Y = augmentation(X, Y)
+                    else:
+                        X = augmentation(X)
+                optimizer.zero_grad(set_to_none=True)
+
                 autocast = torch.autocast(device_type="cuda", dtype=amp_dtype) if use_cuda else nullcontext()
                 with autocast:
                     prediction = model(X)
-                    dev_loss_total += cost_func(prediction, Y) * X.size(0)
-        dev_cost = (dev_loss_total / len(dev_loader.dataset)).item()
-        if error_func is not None:
-            error_rate = error_func(dev_loader, model, device)
-            if error_rate < best_cost:
-                best_cost = error_rate
+                    current_cost = cost_func(prediction, Y)
+                train_loss_total += current_cost.detach() * X.size(0)
+
+                if scaler.is_enabled():
+                    scaler.scale(current_cost).backward()
+                    scaler.step(optimizer)
+                    scaler.update()
+                else:
+                    current_cost.backward()
+                    optimizer.step()
+            scheduler.step()
+            _synchronize(device)
+            train_cost = (train_loss_total / len(train_loader.dataset)).item()
+
+            model.eval()
+
+            dev_loss_total = torch.zeros((), device=device)
+            with torch.no_grad():
+                for X, Y in dev_loader:
+                    X = X.to(device, non_blocking=use_cuda)
+                    Y = Y.to(device, non_blocking=use_cuda)
+                    autocast = torch.autocast(device_type="cuda", dtype=amp_dtype) if use_cuda else nullcontext()
+                    with autocast:
+                        prediction = model(X)
+                        dev_loss_total += cost_func(prediction, Y) * X.size(0)
+            dev_cost = (dev_loss_total / len(dev_loader.dataset)).item()
+            if error_func is not None:
+                error_rate = error_func(dev_loader, model, device)
+                if error_rate < best_cost:
+                    best_cost = error_rate
+                    torch.save(model.state_dict(), "tmp.pth")
+                    print("Model saved!")
+            elif dev_cost < best_cost:
+                best_cost = dev_cost
                 torch.save(model.state_dict(), "tmp.pth")
-                print(f"Model saved!")
-        elif dev_cost < best_cost:
-            best_cost = dev_cost
-            torch.save(model.state_dict(), "tmp.pth")
-            print(f"Model saved!")
+                print("Model saved!")
 
-        _synchronize(device)
-        
-        # Record Epoch
-        epoch_indices.append(epoch)
-        training_costs.append(train_cost)
-        dev_costs.append(dev_cost)
-        print(f"Epoch {epoch + 1}/{hyperparameters['epochs']}")
-        if error_func is not None:
-            print(f"train loss: {train_cost:.4f} | dev loss: {dev_cost:.4f} | error rate: {error_rate:.2f}%")
-        else:
-            print(f"train loss: {train_cost:.4f} | dev loss: {dev_cost:.4f}")
+            _synchronize(device)
 
-    
-    model.load_state_dict(torch.load("tmp.pth", weights_only=True))
-    os.remove(os.path.join("tmp.pth"))
+            # Record Epoch
+            epoch_indices.append(epoch)
+            training_costs.append(train_cost)
+            dev_costs.append(dev_cost)
+            print(f"Epoch {epoch + 1}/{hyperparameters['epochs']}")
+            if error_func is not None:
+                print(f"train loss: {train_cost:.4f} | dev loss: {dev_cost:.4f} | error rate: {error_rate:.2f}%")
+            else:
+                print(f"train loss: {train_cost:.4f} | dev loss: {dev_cost:.4f}")
+
+    except KeyboardInterrupt:
+        print("\nTraining interrupted by user! Stopping early and restoring best model...")
+
+    # Safely load best model if at least 1 epoch completed
+    if os.path.exists("tmp.pth"):
+        model.load_state_dict(torch.load("tmp.pth", weights_only=True))
+        os.remove("tmp.pth")
+    else:
+        print("Warning: No checkpoint was saved before interruption.")
 
     training_elapsed = perf_counter() - training_started
     print(

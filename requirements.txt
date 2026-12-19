@@ -6,3 +6,5 @@ datasets
 pillow
 kornia
 opencv-python
+flask
+ultralytics

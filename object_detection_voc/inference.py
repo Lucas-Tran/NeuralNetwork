@@ -2,7 +2,7 @@ import argparse
 import cv2
 import torch
 import torchvision.transforms.v2 as v2
-from torchvision.ops import batched_nms
+from torchvision.ops import nms
 from general import get_model, IMG_SIZE, decode_boxes, anchor_boxes
 
 import sys
@@ -10,8 +10,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from select_device import select_device
 
-CONF_THRESHOLD = 0.20
-NMS_IOU_THRESHOLD = 0.45
+CONF_THRESHOLD = 0.45
+NMS_IOU_THRESHOLD = 0.35
 DEFAULT_DISPLAY_SIZE = 480  # Default square window size (e.g., 480x480)
 
 VOC_CLASSES = [
@@ -37,7 +37,7 @@ def crop_to_square(frame, square_size):
     return cv2.resize(cropped, (square_size, square_size), interpolation=cv2.INTER_LINEAR)
 
 
-def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
+def decode_grid(output, frame_w, frame_h, anchor_wh, scale_tensor, conf_thresh=CONF_THRESHOLD):
     """
     Converts (1, A * 25, G, G) model output into pixel-space bounding boxes, scores, and class IDs.
     """
@@ -60,8 +60,8 @@ def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
         # Combined confidence score
         scores = obj_probs * max_cls_probs                        # (G, G)
 
-        # 3. Decode boxes using anchor_boxes[i] -> (4, G, G)
-        decoded = decode_boxes(slice_out[:, 21:25], anchor_boxes[i]).squeeze(0).clamp(0.0, 1.0)
+        # 3. Decode boxes using anchor_wh[:, i] -> (4, G, G)
+        decoded = decode_boxes(slice_out[:, 21:25], anchor_wh[:, i]).squeeze(0).clamp(0.0, 1.0)
 
         # Filter by confidence threshold before converting to CPU
         keep_mask = scores >= conf_thresh
@@ -73,8 +73,7 @@ def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
         valid_classes = cls_indices[keep_mask] + 1                # (K,) in 1..20
 
         # Scale normalized [0, 1] boxes to pixel coordinates
-        scale = torch.tensor([frame_w, frame_h, frame_w, frame_h], device=output.device, dtype=torch.float32)
-        valid_boxes_px = valid_boxes_norm * scale
+        valid_boxes_px = valid_boxes_norm * scale_tensor
 
         all_boxes.append(valid_boxes_px)
         all_scores.append(valid_scores)
@@ -96,8 +95,8 @@ def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
     if boxes_tensor.numel() == 0:
         return [], [], []
 
-    # 4. Class-aware Non-Maximum Suppression (NMS)
-    keep = batched_nms(boxes_tensor, scores_tensor, classes_tensor, NMS_IOU_THRESHOLD)
+    # 4. Non-Maximum Suppression (NMS)
+    keep = nms(boxes_tensor, scores_tensor, NMS_IOU_THRESHOLD)
 
     final_boxes = boxes_tensor[keep].int().tolist()
     final_scores = scores_tensor[keep].tolist()
@@ -108,6 +107,10 @@ def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
 
 def main(square_size=DEFAULT_DISPLAY_SIZE):
     device = select_device()
+
+    # Precompute anchor dimensions and pixel scale on device once
+    anchor_wh = (anchor_boxes[:, 2:4] - anchor_boxes[:, 0:2]).view(1, -1, 2, 1, 1).to(device)
+    scale_tensor = torch.tensor([square_size, square_size, square_size, square_size], device=device, dtype=torch.float32)
 
     model = get_model().to(device)
     state_dict = torch.load("model.pth", map_location=device, weights_only=True)
@@ -134,8 +137,8 @@ def main(square_size=DEFAULT_DISPLAY_SIZE):
 
             output = model(input_tensor)
 
-            # Decode grid using square_size for both width and height
-            boxes, scores, class_ids = decode_grid(output, square_size, square_size)
+            # Decode grid using precomputed anchor_wh and scale_tensor
+            boxes, scores, class_ids = decode_grid(output, square_size, square_size, anchor_wh, scale_tensor)
 
             for (xmin, ymin, xmax, ymax), score, cls_id in zip(boxes, scores, class_ids):
                 label = f"{VOC_CLASSES[cls_id]}: {score:.2f}"

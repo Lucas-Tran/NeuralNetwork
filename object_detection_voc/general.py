@@ -15,7 +15,7 @@ anchor_boxes = 0.15 * torch.tensor([
     [-2, -1, 2, 1]
 ], dtype=torch.float32)
 
-def decode_boxes(raw_box_preds):
+def decode_boxes(raw_box_preds, anchor_size):
     """
     Converts cell-local predictions (tx, ty, tw, th) into global [0, 1] (x_min, y_min, x_max, y_max).
     """
@@ -29,7 +29,7 @@ def decode_boxes(raw_box_preds):
 
     # Local offset (0..1) + cell index (0..6), divided by 7 -> global [0, 1] center
     center = (torch.sigmoid(raw_box_preds[:, 0:2]) + grid_xy) / grid_size
-    size_half = (torch.sigmoid(raw_box_preds[:, 2:4]) * 1.2) / 2.0
+    size_half = (torch.sigmoid(raw_box_preds[:, 2:4]) * anchor_size * 1.2) / 2.0
 
     return torch.cat([center - size_half, center + size_half], dim=1)
 
@@ -46,15 +46,18 @@ class YOLO_Loss(Module):
         self.bce = BCEWithLogitsLoss(reduction="none")
         self.ce = CrossEntropyLoss(reduction="none")
 
+        anchor_wh = (anchor_boxes[:, 2:4] - anchor_boxes[:, 0:2]).view(1, -1, 2, 1, 1)  # (1, A, 2, 1, 1)
+        self.register_buffer("anchor_wh", anchor_wh)
+
     def forward(self, output, Y):
         total_loss = 0
         for i in range(anchor_boxes.size(0)):
             index_output = i * 25
             index_label = i * 6
-            total_loss += self.calculate_loss_single_box(output[:, index_output:index_output+25], Y[:, index_label:index_label+6])
+            total_loss += self.calculate_loss_single_box(output[:, index_output:index_output+25], Y[:, index_label:index_label+6], i)
         return total_loss
 
-    def calculate_loss_single_box(self, output, Y):
+    def calculate_loss_single_box(self, output, Y, anchor_idx):
         # output shape: (Batch, 25, 7, 7) -> [conf_logit (0), classes (1:21), x (21), y (22), w (23), h (24)]
         # Y shape:      (Batch, 6, 7, 7)  -> [obj_mask (0), class_idx (1), x (2), y (3), w (4), h (5)]
         batch_size = output.size(0)
@@ -76,7 +79,7 @@ class YOLO_Loss(Module):
 
         # 3. Bounding Box Loss (MSE on output channels 21:25 vs Y channels 2:6)
 
-        pred_boxes = decode_boxes(output[:, 21:25])
+        pred_boxes = decode_boxes(output[:, 21:25], self.anchor_wh[:, anchor_idx])
         pred_boxes = pred_boxes.permute(0, 2, 3, 1)[obj_mask]
         target_boxes = Y[:, 2:6].permute(0, 2, 3, 1)[obj_mask]
 
@@ -131,8 +134,10 @@ def get_model():
     detection_head = Sequential(
         Conv2d(256, 256, kernel_size=3, padding=1, bias=False),
         BatchNorm2d(256),
-        LeakyReLU(0.1, inplace=True),
-        Dropout2d(0.1),
+        SiLU(inplace=True),
+        Conv2d(256, 256, kernel_size=3, padding=1, bias=False),
+        BatchNorm2d(256),
+        SiLU(inplace=True),
         Conv2d(256, 25 * anchor_boxes.size(0), kernel_size=1)
     )
 

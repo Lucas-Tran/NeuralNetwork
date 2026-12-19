@@ -2,13 +2,14 @@ import argparse
 import cv2
 import torch
 import torchvision.transforms.v2 as v2
-from torchvision.ops import nms
-from general import get_model, IMG_SIZE, GRID_SIZE, decode_boxes
+from torchvision.ops import batched_nms
+from general import get_model, IMG_SIZE, decode_boxes, anchor_boxes
 
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from select_device import select_device
+
 CONF_THRESHOLD = 0.20
 NMS_IOU_THRESHOLD = 0.45
 DEFAULT_DISPLAY_SIZE = 480  # Default square window size (e.g., 480x480)
@@ -36,71 +37,73 @@ def crop_to_square(frame, square_size):
     return cv2.resize(cropped, (square_size, square_size), interpolation=cv2.INTER_LINEAR)
 
 
-import torch.nn.functional as F
-
 def decode_grid(output, frame_w, frame_h, conf_thresh=CONF_THRESHOLD):
     """
-    Converts (1, 25, 7, 7) model output into pixel-space bounding boxes, scores, and class IDs.
+    Converts (1, A * 25, G, G) model output into pixel-space bounding boxes, scores, and class IDs.
     """
-    out = output.squeeze(0)  # (25, 7, 7)
+    num_anchors = anchor_boxes.size(0)
+    all_boxes = []
+    all_scores = []
+    all_classes = []
 
-    # 1. Objectness probability via sigmoid on channel 0
-    obj_probs = torch.sigmoid(out[0])                         # (7, 7)
+    for i in range(num_anchors):
+        slice_out = output[:, i * 25 : (i + 1) * 25]              # (1, 25, G, G)
+        out = slice_out.squeeze(0)                                # (25, G, G)
 
-    # 2. Class probabilities via softmax across channels 1..20
-    cls_probs = torch.softmax(out[1:21], dim=0)               # (20, 7, 7)
-    max_cls_probs, cls_indices = torch.max(cls_probs, dim=0)  # each (7, 7), indices in 0..19
+        # 1. Objectness probability via sigmoid on channel 0
+        obj_probs = torch.sigmoid(out[0])                         # (G, G)
 
-    # Combined confidence score
-    scores = obj_probs * max_cls_probs                        # (7, 7)
+        # 2. Class probabilities via softmax across channels 1..20
+        cls_probs = torch.softmax(out[1:21], dim=0)               # (20, G, G)
+        max_cls_probs, cls_indices = torch.max(cls_probs, dim=0)  # each (G, G), indices in 0..19
 
-    # 3. Use the EXACT same decode_boxes() function from general.py
-    # output[:, 21:25] has shape (1, 4, 7, 7) -> returns global [0, 1] (x_min, y_min, x_max, y_max)
-    decoded = decode_boxes(output[:, 21:25]).squeeze(0)       # (4, 7, 7)
-    x_min_grid, y_min_grid, x_max_grid, y_max_grid = decoded[0], decoded[1], decoded[2], decoded[3]
+        # Combined confidence score
+        scores = obj_probs * max_cls_probs                        # (G, G)
 
-    boxes, valid_scores, valid_classes = [], [], []
+        # 3. Decode boxes using anchor_boxes[i] -> (4, G, G)
+        decoded = decode_boxes(slice_out[:, 21:25], anchor_boxes[i]).squeeze(0).clamp(0.0, 1.0)
 
-    for gy in range(GRID_SIZE):
-        for gx in range(GRID_SIZE):
-            score = scores[gy, gx].item()
-            if score < conf_thresh:
-                continue
+        # Filter by confidence threshold before converting to CPU
+        keep_mask = scores >= conf_thresh
+        if not keep_mask.any():
+            continue
 
-            cls_id = cls_indices[gy, gx].item() + 1
+        valid_boxes_norm = decoded[:, keep_mask].T                # (K, 4) -> [xmin, ymin, xmax, ymax]
+        valid_scores = scores[keep_mask]                          # (K,)
+        valid_classes = cls_indices[keep_mask] + 1                # (K,) in 1..20
 
-            x_min_norm = x_min_grid[gy, gx].item()
-            y_min_norm = y_min_grid[gy, gx].item()
-            x_max_norm = x_max_grid[gy, gx].item()
-            y_max_norm = y_max_grid[gy, gx].item()
+        # Scale normalized [0, 1] boxes to pixel coordinates
+        scale = torch.tensor([frame_w, frame_h, frame_w, frame_h], device=output.device, dtype=torch.float32)
+        valid_boxes_px = valid_boxes_norm * scale
 
-            # Scale to pixel [xmin, ymin, xmax, ymax] and clamp inside frame boundaries
-            xmin = max(0, min(int(x_min_norm * frame_w), frame_w - 1))
-            ymin = max(0, min(int(y_min_norm * frame_h), frame_h - 1))
-            xmax = max(0, min(int(x_max_norm * frame_w), frame_w - 1))
-            ymax = max(0, min(int(y_max_norm * frame_h), frame_h - 1))
+        all_boxes.append(valid_boxes_px)
+        all_scores.append(valid_scores)
+        all_classes.append(valid_classes)
 
-            if xmax <= xmin or ymax <= ymin:
-                continue
-
-            boxes.append([xmin, ymin, xmax, ymax])
-            valid_scores.append(score)
-            valid_classes.append(cls_id)
-
-    if not boxes:
+    if not all_boxes:
         return [], [], []
 
-    # 4. Non-Maximum Suppression (NMS)
-    boxes_tensor = torch.tensor(boxes, dtype=torch.float32)
-    scores_tensor = torch.tensor(valid_scores, dtype=torch.float32)
-    keep = nms(boxes_tensor, scores_tensor, NMS_IOU_THRESHOLD)
+    boxes_tensor = torch.cat(all_boxes, dim=0)
+    scores_tensor = torch.cat(all_scores, dim=0)
+    classes_tensor = torch.cat(all_classes, dim=0)
 
-    final_boxes = [boxes[i] for i in keep]
-    final_scores = [valid_scores[i] for i in keep]
-    final_classes = [valid_classes[i] for i in keep]
+    # Remove degenerate boxes
+    valid_size = (boxes_tensor[:, 2] > boxes_tensor[:, 0]) & (boxes_tensor[:, 3] > boxes_tensor[:, 1])
+    boxes_tensor = boxes_tensor[valid_size]
+    scores_tensor = scores_tensor[valid_size]
+    classes_tensor = classes_tensor[valid_size]
+
+    if boxes_tensor.numel() == 0:
+        return [], [], []
+
+    # 4. Class-aware Non-Maximum Suppression (NMS)
+    keep = batched_nms(boxes_tensor, scores_tensor, classes_tensor, NMS_IOU_THRESHOLD)
+
+    final_boxes = boxes_tensor[keep].int().tolist()
+    final_scores = scores_tensor[keep].tolist()
+    final_classes = classes_tensor[keep].tolist()
 
     return final_boxes, final_scores, final_classes
-
 
 
 def main(square_size=DEFAULT_DISPLAY_SIZE):
@@ -142,7 +145,7 @@ def main(square_size=DEFAULT_DISPLAY_SIZE):
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2
                 )
 
-            cv2.imshow("ResNet-50 Grid Detector", frame)
+            cv2.imshow("YOLOv8 Grid Detector", frame)
             if cv2.waitKey(1) & 0xFF == ord("q"):
                 break
 

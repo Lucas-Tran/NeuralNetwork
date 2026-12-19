@@ -4,9 +4,16 @@ import torch
 from torchvision.datasets import VOCDetection, wrap_dataset_for_transforms_v2
 import torchvision.transforms.v2 as v2
 from torchvision.ops import complete_box_iou_loss
-import random
 from ultralytics import YOLO
 import kornia.augmentation as K
+
+
+
+anchor_boxes = 0.15 * torch.tensor([
+    [-1, -2, 1, 2],
+    [-1, -1, 1, 1],
+    [-2, -1, 2, 1]
+], dtype=torch.float32)
 
 def decode_boxes(raw_box_preds):
     """
@@ -39,8 +46,15 @@ class YOLO_Loss(Module):
         self.bce = BCEWithLogitsLoss(reduction="none")
         self.ce = CrossEntropyLoss(reduction="none")
 
-
     def forward(self, output, Y):
+        total_loss = 0
+        for i in range(anchor_boxes.size(0)):
+            index_output = i * 25
+            index_label = i * 6
+            total_loss += self.calculate_loss_single_box(output[:, index_output:index_output+25], Y[:, index_label:index_label+6])
+        return total_loss
+
+    def calculate_loss_single_box(self, output, Y):
         # output shape: (Batch, 25, 7, 7) -> [conf_logit (0), classes (1:21), x (21), y (22), w (23), h (24)]
         # Y shape:      (Batch, 6, 7, 7)  -> [obj_mask (0), class_idx (1), x (2), y (3), w (4), h (5)]
         batch_size = output.size(0)
@@ -119,7 +133,7 @@ def get_model():
         BatchNorm2d(256),
         LeakyReLU(0.1, inplace=True),
         Dropout2d(0.1),
-        Conv2d(256, 25, kernel_size=1)
+        Conv2d(256, 25 * anchor_boxes.size(0), kernel_size=1)
     )
 
     return YOLOv8GridDetector(backbone, detection_head)
@@ -140,6 +154,27 @@ transforms = {
     ]),
 }
 
+def anchor_iou(bounding_box, anchor_box):
+    bb_center_x = (bounding_box[0] + bounding_box[2]) / 2
+    bb_center_y = (bounding_box[1] + bounding_box[3]) / 2
+    bounding_box = torch.tensor([
+            bounding_box[0] - bb_center_x,
+            bounding_box[1] - bb_center_y,
+            bounding_box[2] - bb_center_x,
+            bounding_box[3] - bb_center_y
+        ],
+        dtype=bounding_box.dtype
+    )
+
+    total_area_bb = (bounding_box[2] - bounding_box[0]) * (bounding_box[3] - bounding_box[1])
+    total_area_ab = (anchor_box[:, 2] - anchor_box[:, 0]) * (anchor_box[:, 3] - anchor_box[:, 1])
+
+    inter_width = (torch.minimum(bounding_box[2], anchor_box[:, 2]) - torch.maximum(bounding_box[0], anchor_box[:, 0])).clamp(min=0)
+    inter_height = (torch.minimum(bounding_box[3], anchor_box[:, 3]) - torch.maximum(bounding_box[1], anchor_box[:, 1])).clamp(min=0)
+    intersection = inter_width * inter_height
+    union = total_area_ab + total_area_bb - intersection
+    return intersection / (union + 1e-7)
+
 class YOLO_Dataset(Dataset):
     def __init__(self, split="train", grid_size=GRID_SIZE):
         super().__init__()
@@ -158,8 +193,7 @@ class YOLO_Dataset(Dataset):
         num_samples = len(dataset)
 
         self.images = torch.empty((num_samples, 3, IMG_SIZE, IMG_SIZE), dtype=torch.float32)
-        self.targets = torch.zeros((num_samples, 6, grid_size, grid_size), dtype=torch.float32)
-        self.targets[:, 4:6, :, :] = 1.0
+        self.targets = torch.zeros((num_samples, 6 * anchor_boxes.size(0), grid_size, grid_size), dtype=torch.float32)
 
         print(f"Preloading {num_samples} '{split}' samples into RAM...")
 
@@ -183,9 +217,11 @@ class YOLO_Dataset(Dataset):
                 gx = min(int(x_center_norm * grid_size), grid_size - 1)
                 gy = min(int(y_center_norm * grid_size), grid_size - 1)
 
-                self.targets[slot_idx, :, gy, gx] = torch.tensor(
-                    [1, float(label - 1), x_min_norm, y_min_norm, x_max_norm, y_max_norm]
-                )
+                target = torch.tensor([1, float(label - 1), x_min_norm, y_min_norm, x_max_norm, y_max_norm], dtype=torch.float32)
+
+                ious = anchor_iou(target[2:6], anchor_boxes)
+                index = torch.argmax(ious) * 6
+                self.targets[slot_idx, index:index + 6, gy, gx] = target
 
         # 1. First half: original examples
         for i in range(num_samples):
@@ -202,8 +238,10 @@ class YOLO_Dataset(Dataset):
 
 
 class YOLO_Augmentation(Module):
-    def __init__(self, img_size=IMG_SIZE, grid_size=GRID_SIZE):
+    def __init__(self, anchor_boxes=anchor_boxes, img_size=IMG_SIZE, grid_size=GRID_SIZE):
         super().__init__()
+        self.register_buffer("anchor_boxes", anchor_boxes)  # (A, 4)
+        self.num_anchors = anchor_boxes.size(0)
         self.img_size = img_size
         self.grid_size = grid_size
 
@@ -217,71 +255,71 @@ class YOLO_Augmentation(Module):
         )
 
     @torch.no_grad()
-    @torch.no_grad()
     def build_grid_targets(self, Y_raw):
-        """
-        Fully vectorized GPU grid encoder: (B, MAX_BOXES, 5) -> (B, 6, G, G).
-        Zero Python loops and zero GPU->CPU .item() syncs.
-        """
         B, N, _ = Y_raw.shape
+        A = self.num_anchors
         G = self.grid_size
         device = Y_raw.device
-        targets = torch.zeros((B, 6, G, G), device=device)
 
-        labels = Y_raw[..., 0].long()  # (B, N)
+        targets = torch.zeros((B, A, 6, G, G), device=device)
+
+        labels = Y_raw[..., 0].long()
         boxes = (Y_raw[..., 1:5] / self.img_size).clamp(0.0, 1.0)
-        x1, y1, x2, y2 = boxes.unbind(dim=-1)  # each (B, N)
+        x1, y1, x2, y2 = boxes.unbind(dim=-1)
 
-        # Valid boxes: class in 1..20 and width/height >= 1e-3
         valid = (labels >= 1) & (labels <= 20) & ((x2 - x1) >= 1e-3) & ((y2 - y1) >= 1e-3)
         if not valid.any():
-            return targets
+            return targets.reshape(B, A * 6, G, G)
 
-        # Compute grid indices gx, gy in [0, G - 1]
-        gx = (((x1 + x2) * 0.5) * G).long().clamp(0, G - 1)
-        gy = (((y1 + y2) * 0.5) * G).long().clamp(0, G - 1)
+        b_idx = torch.arange(B, device=device).unsqueeze(1).expand(B, N)[valid]
+        vx1, vy1, vx2, vy2 = x1[valid], y1[valid], x2[valid], y2[valid]
+        vlabels = labels[valid]
 
-        # Batch indices for scatter assignment
-        b_idx = torch.arange(B, device=device).unsqueeze(1).expand(B, N)
+        # Sort smallest -> largest so larger objects win collisions
+        areas = (vx2 - vx1) * (vy2 - vy1)
+        order = torch.argsort(areas)
+        b_idx, vlabels = b_idx[order], vlabels[order]
+        vx1, vy1, vx2, vy2 = vx1[order], vy1[order], vx2[order], vy2[order]
 
-        # Filter down to only valid boxes (M,)
-        vb = b_idx[valid]
-        vgy = gy[valid]
-        vgx = gx[valid]
+        # Center-aligned shape IoU against anchor_boxes: (M, 4) vs (A, 4) -> (M, A)
+        w_bb, h_bb = vx2 - vx1, vy2 - vy1
+        half_w, half_h = w_bb * 0.5, h_bb * 0.5
+        anc_w = self.anchor_boxes[:, 2] - self.anchor_boxes[:, 0]  # (A,)
+        anc_h = self.anchor_boxes[:, 3] - self.anchor_boxes[:, 1]  # (A,)
+
+        inter_w = torch.minimum(w_bb.unsqueeze(1), anc_w.unsqueeze(0))
+        inter_h = torch.minimum(h_bb.unsqueeze(1), anc_h.unsqueeze(0))
+        inter = inter_w * inter_h
+        union = (w_bb * h_bb).unsqueeze(1) + (anc_w * anc_h).unsqueeze(0) - inter
+        best_anchor = torch.argmax(inter / (union + 1e-7), dim=1)  # (M,)
+
+        gx = (((vx1 + vx2) * 0.5) * G).long().clamp(0, G - 1)
+        gy = (((vy1 + vy2) * 0.5) * G).long().clamp(0, G - 1)
 
         packed = torch.stack([
-            torch.ones_like(labels[valid], dtype=torch.float32),
-            (labels[valid] - 1).float(),
-            x1[valid],
-            y1[valid],
-            x2[valid],
-            y2[valid],
-        ], dim=-1)  # (M, 6)
+            torch.ones_like(vlabels, dtype=torch.float32),
+            (vlabels - 1).float(),
+            vx1, vy1, vx2, vy2
+        ], dim=-1)
 
-        targets[vb, :, vgy, vgx] = packed
-        return targets
+        targets[b_idx, best_anchor, :, gy, gx] = packed
+        return targets.reshape(B, A * 6, G, G)
 
     @torch.no_grad()
     def forward(self, X, Y_grid):
-        """
-        Accepts Y_grid of shape (B, 6, G, G) directly from your existing YOLO_Dataset!
-        """
         B, _, G, _ = Y_grid.shape
+        A = self.num_anchors
         device = Y_grid.device
 
-        # Flatten (B, 6, G, G) -> (B, G*G, 6)
-        flat = Y_grid.permute(0, 2, 3, 1).reshape(B, G * G, 6)
-        obj_mask = flat[..., 0:1] == 1.0  # (B, 49, 1)
+        # Flatten (B, A*6, G, G) -> (B, A*G*G, 6)
+        flat = Y_grid.view(B, A, 6, G, G).permute(0, 1, 3, 4, 2).reshape(B, A * G * G, 6)
+        obj_mask = flat[..., 0:1] == 1.0
         labels = torch.where(obj_mask, flat[..., 1:2] + 1.0, torch.zeros_like(flat[..., 1:2]))
 
-        # Convert normalized [0, 1] boxes -> pixel [0, img_size] boxes, with dummy [0, 0, 1, 1] for empty cells
         pixel_boxes = flat[..., 2:6] * self.img_size
         dummy_boxes = torch.tensor([0.0, 0.0, 1.0, 1.0], device=device).expand_as(pixel_boxes)
         safe_boxes = torch.where(obj_mask.expand_as(pixel_boxes), pixel_boxes, dummy_boxes)
 
-        # Augment images & boxes together on GPU
         X, aug_boxes = self.aug(X, safe_boxes)
-
-        # Re-encode augmented boxes back into (B, 6, G, G) grid targets
         Y_raw = torch.cat([labels, aug_boxes], dim=-1)
         return X, self.build_grid_targets(Y_raw)

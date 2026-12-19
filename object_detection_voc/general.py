@@ -29,7 +29,7 @@ def decode_boxes(raw_box_preds, anchor_size):
 
     # Local offset (0..1) + cell index (0..6), divided by 7 -> global [0, 1] center
     center = (torch.sigmoid(raw_box_preds[:, 0:2]) + grid_xy) / grid_size
-    size_half = (torch.sigmoid(raw_box_preds[:, 2:4]) * anchor_size * 1.2) / 2.0
+    size_half = (anchor_size * (torch.sigmoid(raw_box_preds[:, 2:4]) * 2.0) ** 2) / 2.0
 
     return torch.cat([center - size_half, center + size_half], dim=1)
 

@@ -48,7 +48,7 @@ if __name__ == "__main__":
         model,
         train_loader,
         dev_loader,
-        YOLO_Loss(**hyperparameters["loss_function"]),
+        YOLO_Loss(**hyperparameters["loss_function"]).to(device),
         hyperparams_train,
         augmentation=YOLO_Augmentation().to(device),
         augment_target=True

@@ -1,7 +1,7 @@
 import torch
 from torch.utils.data import DataLoader
-from torchvision.ops import box_iou, nms
-from general import get_model, decode_boxes, YOLO_Dataset, IMG_SIZE, GRID_SIZE
+from torchvision.ops import box_iou, batched_nms
+from general import get_model, decode_boxes, YOLO_Dataset, IMG_SIZE, GRID_SIZE, anchor_boxes
 
 import sys
 from pathlib import Path
@@ -27,7 +27,6 @@ def compute_map(all_preds, all_gts, iou_thresh=0.5):
     """Computes mAP@iou_thresh across all 20 classes using pure PyTorch."""
     aps = []
     for c in range(20):
-        # Gather all predictions and ground truths for class c
         c_preds = []  # (score, img_idx, box)
         c_gts = {}    # img_idx -> {"boxes": Tensor, "matched": BoolTensor}
         total_gts = 0
@@ -49,7 +48,6 @@ def compute_map(all_preds, all_gts, iou_thresh=0.5):
             aps.append(0.0)
             continue
 
-        # Sort predictions descending by confidence score
         c_preds.sort(key=lambda x: x[0], reverse=True)
         tp = torch.zeros(len(c_preds))
         fp = torch.zeros(len(c_preds))
@@ -80,6 +78,7 @@ def compute_map(all_preds, all_gts, iou_thresh=0.5):
 @torch.no_grad()
 def evaluate_split(model, dataset, device, batch_size=64):
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=False)
+    num_anchors = anchor_boxes.size(0)
 
     total_gt = 0
     correct_cls = 0
@@ -93,46 +92,79 @@ def evaluate_split(model, dataset, device, batch_size=64):
 
     for images, Y in loader:
         images, Y = images.to(device), Y.to(device)
-        output = model(images)  # (B, 25, 7, 7)
+        B = images.size(0)
+        output = model(images)  # (B, A * 25, G, G)
 
-        obj_mask = Y[:, 0] == 1.0
-        neg_mask = ~obj_mask
+        batch_pred_boxes = []
+        batch_pred_scores = []
+        batch_pred_labels = []
+        batch_gt_boxes = []
+        batch_gt_labels = []
 
-        # 1. Objectness Calibration
-        obj_probs = torch.sigmoid(output[:, 0])
-        pos_obj_probs.append(obj_probs[obj_mask])
-        neg_obj_probs.append(obj_probs[neg_mask])
+        for a in range(num_anchors):
+            out_a = output[:, a * 25 : (a + 1) * 25]  # (B, 25, G, G)
+            Y_a = Y[:, a * 6 : (a + 1) * 6]           # (B, 6, G, G)
 
-        # 2. Oracle Classification Accuracy (on positive cells)
-        pred_cls = output[:, 1:21].argmax(dim=1)
-        gt_cls = Y[:, 1].long()
+            obj_mask = Y_a[:, 0] == 1.0
+            neg_mask = ~obj_mask
 
-        pos_preds = pred_cls[obj_mask].cpu()
-        pos_gts = gt_cls[obj_mask].cpu()
-        correct_cls += (pos_preds == pos_gts).sum().item()
-        total_gt += pos_gts.numel()
+            # 1. Objectness Calibration
+            obj_probs = torch.sigmoid(out_a[:, 0])
+            pos_obj_probs.append(obj_probs[obj_mask])
+            neg_obj_probs.append(obj_probs[neg_mask])
 
-        for c in range(20):
-            c_mask = pos_gts == c
-            class_total[c] += c_mask.sum().item()
-            class_correct[c] += (pos_preds[c_mask] == c).sum().item()
+            # 2. Oracle Classification Accuracy (on positive anchor cells)
+            pred_cls = out_a[:, 1:21].argmax(dim=1)
+            gt_cls = Y_a[:, 1].long()
 
-        # 3. Oracle Box Localization IoU (on positive cells)
-        pred_boxes = decode_boxes(output[:, 21:25]).permute(0, 2, 3, 1)[obj_mask]
-        gt_boxes = Y[:, 2:6].permute(0, 2, 3, 1)[obj_mask]
-        all_ious.append(torch.diag(box_iou(pred_boxes, gt_boxes)))
+            pos_preds = pred_cls[obj_mask].cpu()
+            pos_gts = gt_cls[obj_mask].cpu()
+            correct_cls += (pos_preds == pos_gts).sum().item()
+            total_gt += pos_gts.numel()
 
-        # 4. Collect boxes for mAP@50 & mAP@75 (with NMS)
-        decoded_boxes = decode_boxes(output[:, 21:25]).permute(0, 2, 3, 1) * IMG_SIZE
-        cls_probs, cls_ids = torch.softmax(output[:, 1:21], dim=1).max(dim=1)
-        scores = obj_probs * cls_probs
+            for c in range(20):
+                c_mask = pos_gts == c
+                class_total[c] += c_mask.sum().item()
+                class_correct[c] += (pos_preds[c_mask] == c).sum().item()
 
-        for b in range(images.size(0)):
-            keep_conf = scores[b] > 0.05
-            b_boxes = decoded_boxes[b][keep_conf]
-            b_scores = scores[b][keep_conf]
-            b_labels = cls_ids[b][keep_conf]
-            keep_nms = nms(b_boxes, b_scores, iou_threshold=0.45)
+            # 3. Oracle Box Localization IoU (on positive anchor cells)
+            decoded_norm = decode_boxes(out_a[:, 21:25], anchor_boxes[a]).clamp(0.0, 1.0)
+            pred_boxes = decoded_norm.permute(0, 2, 3, 1)[obj_mask]
+            gt_boxes = Y_a[:, 2:6].permute(0, 2, 3, 1)[obj_mask]
+            if pred_boxes.numel() > 0:
+                all_ious.append(torch.diag(box_iou(pred_boxes, gt_boxes)))
+
+            # 4. Collect candidate predictions & GTs across all anchors
+            decoded_px = decoded_norm.permute(0, 2, 3, 1) * IMG_SIZE  # (B, G, G, 4)
+            cls_probs, cls_ids = torch.softmax(out_a[:, 1:21], dim=1).max(dim=1)
+            scores = obj_probs * cls_probs
+
+            batch_pred_boxes.append(decoded_px.reshape(B, -1, 4))
+            batch_pred_scores.append(scores.reshape(B, -1))
+            batch_pred_labels.append(cls_ids.reshape(B, -1))
+
+            batch_gt_boxes.append((Y_a[:, 2:6].permute(0, 2, 3, 1) * IMG_SIZE).reshape(B, -1, 4))
+            batch_gt_labels.append(Y_a[:, 1].long().reshape(B, -1))
+            if a == 0:
+                batch_gt_masks = [obj_mask.reshape(B, -1)]
+            else:
+                batch_gt_masks.append(obj_mask.reshape(B, -1))
+
+        # Concatenate across all 3 anchors -> (B, A * G * G, ...)
+        all_b_boxes = torch.cat(batch_pred_boxes, dim=1)
+        all_b_scores = torch.cat(batch_pred_scores, dim=1)
+        all_b_labels = torch.cat(batch_pred_labels, dim=1)
+
+        all_g_boxes = torch.cat(batch_gt_boxes, dim=1)
+        all_g_labels = torch.cat(batch_gt_labels, dim=1)
+        all_g_masks = torch.cat(batch_gt_masks, dim=1)
+
+        for b in range(B):
+            keep_conf = all_b_scores[b] > 0.05
+            b_boxes = all_b_boxes[b][keep_conf]
+            b_scores = all_b_scores[b][keep_conf]
+            b_labels = all_b_labels[b][keep_conf]
+            keep_nms = batched_nms(b_boxes, b_scores, b_labels, iou_threshold=0.45)
 
             all_preds.append({
                 "boxes": b_boxes[keep_nms].cpu(),
@@ -140,10 +172,10 @@ def evaluate_split(model, dataset, device, batch_size=64):
                 "labels": b_labels[keep_nms].cpu(),
             })
 
-            gt_mask_b = obj_mask[b]
+            gt_mask_b = all_g_masks[b]
             all_gts.append({
-                "boxes": (Y[b, 2:6].permute(1, 2, 0)[gt_mask_b] * IMG_SIZE).cpu(),
-                "labels": Y[b, 1][gt_mask_b].long().cpu(),
+                "boxes": all_g_boxes[b][gt_mask_b].cpu(),
+                "labels": all_g_labels[b][gt_mask_b].cpu(),
             })
 
     map_50, ap50_per_class = compute_map(all_preds, all_gts, iou_thresh=0.50)
@@ -175,7 +207,7 @@ def main():
     print("\n" + "=" * 55)
     print("         BAYES LIMIT DIAGNOSTIC REPORT (VAL)")
     print("=" * 55)
-    print(f"End-to-End mAP@50:          {val_metrics['map_50']:.4f}  (7x7 Grid Ceiling: ~0.55-0.60)")
+    print(f"End-to-End mAP@50:          {val_metrics['map_50']:.4f}  (14x14 Anchor Ceiling: ~0.62-0.68)")
     print(f"End-to-End mAP@75:          {val_metrics['map_75']:.4f}  (Tight localization)")
     print(f"Cell Classification Acc:    {val_metrics['cls_acc']:.2f}%   (Bayes Ceiling: ~92-95%)")
     print(f"Cell Mean Box IoU:          {val_metrics['mean_iou']:.4f}  (Bayes Ceiling: ~0.82-0.88)")

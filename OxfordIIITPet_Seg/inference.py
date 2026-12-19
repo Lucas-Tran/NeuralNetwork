@@ -10,7 +10,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from select_device import select_device
 from ModelUNet import ModelUNet
 
-transform = transforms.ToTensor()
+transform = transforms.Compose([
+    transforms.ToTensor(),
+    transforms.Resize((256, 256)),
+])
 
 @no_grad()
 def predict(frame, model, device):
@@ -32,6 +35,7 @@ if __name__ == "__main__":
     device = select_device()
     model = ModelUNet("architecture.json").to(device)
     model.load_state_dict(load("model.pth", weights_only=True, map_location=device))
+    model.eval()
 
     cap = cv2.VideoCapture(0)
 
@@ -42,12 +46,49 @@ if __name__ == "__main__":
         frame = cv2.flip(frame, 1)
         frame = crop_to_square(frame)
 
-        segmentation = predict(frame, model, device)
-
-        cv2.imshow('Video Feed', segmentation)
-
-        if cv2.waitKey(1) & 0xFF == ord('q'):
+        key = cv2.waitKey(1) & 0xFF
+        if key == ord(' '):
+            segmentation = predict(frame, model, device)
+            cv2.imshow('Segmented Snapshot', np.hstack((
+                cv2.resize(frame, (400, 400), interpolation=cv2.INTER_AREA),
+                cv2.resize(segmentation, (400, 400), interpolation=cv2.INTER_NEAREST)
+            )))
+        elif key == ord('q'):
             break
+
+
+
+        cv2.putText(
+            frame,
+            "Blue: Pet Body",
+            (5, 30),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            1,
+            (0, 0, 0),
+            2,
+            cv2.LINE_AA
+        )
+        cv2.putText(
+            frame,
+            "Green: Background",
+            (5, 60),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            1,
+            (0, 0, 0),
+            2,
+            cv2.LINE_AA
+        )
+        cv2.putText(
+            frame,
+            "Red: Pet Edges",
+            (5, 90),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            1,
+            (0, 0, 0),
+            2,
+            cv2.LINE_AA
+        )
+        cv2.imshow("Live Feed (Press 'space' to segment)", frame)
 
     cap.release()
     cv2.destroyAllWindows()

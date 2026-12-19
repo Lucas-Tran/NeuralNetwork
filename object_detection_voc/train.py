@@ -1,7 +1,10 @@
 import json
 from torch.utils.data import DataLoader
 import torch
-from general import YOLO_Loss, get_model, YOLO_Dataset, YOLO_Augmentation
+from YOLO_Dataset import YOLO_Dataset
+from YOLOv8GridDetector import YOLOv8GridDetector
+from YOLO_Loss import YOLO_Loss
+from Yolo_Augmentation import YOLO_Augmentation
 
 import sys
 from pathlib import Path
@@ -42,13 +45,13 @@ if __name__ == "__main__":
         pin_memory=pin_memory
     )
 
-    model = get_model().to(device)
+    model = YOLOv8GridDetector().to(device)
     gradient_decent(
         device,
         model,
         train_loader,
         dev_loader,
-        YOLO_Loss(**hyperparameters["loss_function"]).to(device),
+        YOLO_Loss(**hyperparameters["loss_function"]),
         hyperparams_train,
         augmentation=YOLO_Augmentation().to(device),
         augment_target=True

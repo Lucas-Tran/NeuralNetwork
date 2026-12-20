@@ -13,7 +13,7 @@ from storage import load_model
 MEAN = [0.485, 0.456, 0.406]
 STD = [0.229, 0.224, 0.225]
 
-IMG_SIZE = 512
+IMG_SIZE = 1024
 
 
 def load_image(path, imsize=512):
@@ -49,7 +49,7 @@ if __name__ == "__main__":
     output_dir.mkdir(parents=True)
 
     device = select_device()
-    cost_fn = Cost(device, content_img, style_img, '22', ['0', '6', '11', '20', '29'], [1e8, 5e7, 3e7, 2e7, 1e7])
+    cost_fn = Cost(device, content_img, style_img, '22', ['0', '6', '11', '20', '29'], [1e8, 2e8, 5e8, 2e9, 5e9])
 
     output = content_img.clone().to(device).requires_grad_(True)
 

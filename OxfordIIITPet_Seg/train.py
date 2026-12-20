@@ -1,5 +1,5 @@
 from torch.utils.data import DataLoader, random_split, ConcatDataset
-from Oxford_Dataset import Oxford_Dataset_Full, Oxford_Dataset, NegativeBackgroundDataset, MEAN, STD
+from Oxford_Dataset import Oxford_Dataset_Full, Oxford_Dataset, MEAN, STD
 from torch.nn import CrossEntropyLoss
 import json
 from torch import save, Generator, where
@@ -22,11 +22,7 @@ if __name__ == "__main__":
     hyperparams_train = hyperparameters["train"]
     hyperparams_data = hyperparameters["data"]
 
-    pet_dataset = Oxford_Dataset_Full("trainval")
-    neg_raw = DTD(root="/content/datasets/DTD", split="train", download=True)
-    neg_dataset = NegativeBackgroundDataset(neg_raw, max_samples=600)
-
-    full_dataset = ConcatDataset([pet_dataset, neg_dataset])
+    full_dataset = Oxford_Dataset_Full("trainval")
 
 
     train_size = int(0.85 * len(full_dataset))

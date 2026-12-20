@@ -29,7 +29,7 @@ def load_model(use_pretrained, device):
         weights_path = "model.pth"
 
     model.to(device)
-    load_model_weights(model, device)
+    load_model_weights(model, device, filename=weights_path)
     model.eval()
     return model
 

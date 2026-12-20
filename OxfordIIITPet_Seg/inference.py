@@ -1,5 +1,6 @@
 import cv2
 import numpy as np
+import subprocess
 from torch import load, argmax, no_grad
 from torchvision import transforms
 from torch.nn.functional import one_hot
@@ -32,6 +33,18 @@ def crop_to_square(frame):
         (height - square_size)//2:(height + square_size)//2,
         (width - square_size)//2:(width + square_size)//2]
 
+def show_segmentation(image, model, device, window_title='Segmented Snapshot'):
+    segmentation = predict(image, model, device)
+    cv2.imshow(window_title, np.hstack((
+        cv2.resize(image, (400, 400), interpolation=cv2.INTER_AREA),
+        cv2.resize(segmentation, (400, 400), interpolation=cv2.INTER_NEAREST)
+    )))
+
+def load_image_dialog():
+    script = 'POSIX path of (choose file with prompt "Select an image" of type {"public.image"})'
+    result = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+    return result.stdout.strip()
+
 if __name__ == "__main__":
     device = select_device()
     model = ModelUNet("architecture.json").to(device)
@@ -49,11 +62,16 @@ if __name__ == "__main__":
 
         key = cv2.waitKey(1) & 0xFF
         if key == ord(' '):
-            segmentation = predict(frame, model, device)
-            cv2.imshow('Segmented Snapshot', np.hstack((
-                cv2.resize(frame, (400, 400), interpolation=cv2.INTER_AREA),
-                cv2.resize(segmentation, (400, 400), interpolation=cv2.INTER_NEAREST)
-            )))
+            show_segmentation(frame, model, device)
+        elif key == ord('l'):
+            file_path = load_image_dialog()
+            if file_path:
+                loaded_img = cv2.imread(file_path)
+                if loaded_img is not None:
+                    loaded_img = crop_to_square(loaded_img)
+                    show_segmentation(loaded_img, model, device)
+                else:
+                    print(f"Error: Could not read image at {file_path}")
         elif key == ord('q'):
             break
 

@@ -13,7 +13,7 @@ from storage import load_model
 MEAN = [0.485, 0.456, 0.406]
 STD = [0.229, 0.224, 0.225]
 
-IMG_SIZE = 1024
+IMG_SIZE = 256
 
 
 def load_image(path, imsize=512):

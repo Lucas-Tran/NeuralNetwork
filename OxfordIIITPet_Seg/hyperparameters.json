@@ -1,10 +1,11 @@
 {
   "data": {
     "batch_size": 32,
-    "num_workers": 2
+    "num_workers": 2,
+    "prefetch_factor": 4
   },
   "train": {
-    "epochs": 25,
+    "epochs": 45,
     "optimizer": {
       "type": "AdamW",
       "kwargs": {
@@ -15,7 +16,7 @@
     "scheduler": {
       "type": "CosineAnnealingLR",
       "kwargs": {
-        "T_max": 25,
+        "T_max": 45,
         "eta_min": 1e-5
       }
     }

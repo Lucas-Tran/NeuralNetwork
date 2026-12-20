@@ -49,7 +49,7 @@ if __name__ == "__main__":
     output_dir.mkdir(parents=True)
 
     device = select_device()
-    cost_fn = Cost(device, content_img, style_img, '21', ['0', '5', '10', '19', '28'], [1e-5, 1e-5, 1e-5, 1e-5, 1e-5]
+    cost_fn = Cost(device, content_img, style_img, '21', ['0', '5', '10', '19', '28'], [1e6, 1e6, 1e6, 1e6, 1e6]
 )
 
     output = torch.randn(3, IMG_SIZE, IMG_SIZE, device=device, requires_grad=True)
@@ -58,11 +58,14 @@ if __name__ == "__main__":
     max_val = torch.tensor([(1 - 0.485) / 0.229, (1 - 0.456) / 0.224, (1 - 0.406) / 0.225], device=device).view(3, 1, 1)
 
     optimizer = torch.optim.Adam([output], lr=3e-2)
-    for iteration in range(2500):
+    scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=1250, gamma=0.2)
+    for iteration in range(2501):
         optimizer.zero_grad()
-        cost = cost_fn(output)
+        with torch.autocast(device_type=device.type, dtype=torch.bfloat16):
+            cost = cost_fn(output)
         cost.backward()
         optimizer.step()
+        scheduler.step()
 
         with torch.no_grad():
             output = output.clamp_(min_val, max_val)

@@ -67,7 +67,7 @@ if __name__ == "__main__":
         scheduler.step()
 
         with torch.no_grad():
-            output = output.clamp_(min_val, max_val)
+            output.clamp_(min_val, max_val)
 
         if iteration % 100 == 0:
             print(f"Iteration {iteration} | Cost: {cost.item():.2f}")

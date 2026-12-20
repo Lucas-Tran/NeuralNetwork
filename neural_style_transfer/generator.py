@@ -13,7 +13,7 @@ from storage import load_model
 MEAN = [0.485, 0.456, 0.406]
 STD = [0.229, 0.224, 0.225]
 
-IMG_SIZE = 256
+IMG_SIZE = 512
 
 
 def load_image(path, imsize=512):
@@ -49,7 +49,8 @@ if __name__ == "__main__":
     output_dir.mkdir(parents=True)
 
     device = select_device()
-    cost_fn = Cost(device, content_img, style_img, '21', ['0', '5', '10', '19', '28'], [1e-6, 1e-6, 1e-6, 1e-6, 1e-6])
+    cost_fn = Cost(device, content_img, style_img, '21', ['0', '5', '10', '19', '28'], [2e-5, 2e-5, 2e-5, 2e-5, 2e-5]
+)
 
     output = torch.randn(3, IMG_SIZE, IMG_SIZE, device=device, requires_grad=True)
 

@@ -1,8 +1,9 @@
 from torch.utils.data import DataLoader, random_split
-from Oxford_Dataset import Oxford_Dataset
+from Oxford_Dataset import Oxford_Dataset_Full, Oxford_Dataset, MEAN, STD
 from torch.nn import CrossEntropyLoss
 import json
-from torch import save, Generator
+from torch import save, Generator, where
+import kornia.augmentation as K
 
 import sys
 from pathlib import Path
@@ -17,7 +18,7 @@ if __name__ == "__main__":
     hyperparams_train = hyperparameters["train"]
     hyperparams_data = hyperparameters["data"]
 
-    full_dataset = Oxford_Dataset("trainval")
+    full_dataset = Oxford_Dataset_Full("trainval")
     train_size = int(0.85 * len(full_dataset))
     dev_size = len(full_dataset) - train_size
     train_dataset, dev_dataset = random_split(
@@ -25,6 +26,8 @@ if __name__ == "__main__":
         [train_size, dev_size],
         generator=Generator().manual_seed(42)
     )
+    train_dataset = Oxford_Dataset("train", train_dataset)
+    dev_dataset = Oxford_Dataset("dev", dev_dataset)
 
     device = select_device()
 
@@ -46,6 +49,25 @@ if __name__ == "__main__":
         pin_memory=device.type == "cuda"
     )
 
+    augmentation = K.AugmentationSequential(
+        K.RandomHorizontalFlip(p=0.5),
+        K.RandomAffine(
+            degrees=15.0,
+            translate=(0.08, 0.08),
+            scale=(0.9, 1.1),
+            padding_mode="zeros"
+        ),
+        K.ColorJiggle(brightness=0.2, contrast=0.2, saturation=0.2, hue=0.05, p=0.8),
+        K.Normalize(mean=MEAN, std=STD),
+        data_keys=["input", "mask"],
+        same_on_batch=False
+    ).to(device)
+
+    def augment(image, mask):
+        image, mask = augmentation(image, mask)
+        mask = where(mask == 0, 2, mask)
+        return image, (mask.squeeze(1).long() - 1)
+
     model = ModelUNet("architecture.json").to(device)
     gradient_decent(
         device=device,
@@ -53,6 +75,8 @@ if __name__ == "__main__":
         train_loader=train_loader,
         dev_loader=dev_loader,
         hyperparameters=hyperparams_train,
-        cost_func=CrossEntropyLoss()
+        cost_func=CrossEntropyLoss(),
+        augmentation=augment,
+        augment_target=True
     )
     save(model.state_dict(), "model.pth")

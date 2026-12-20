@@ -46,4 +46,9 @@ class Cost(Module):
             out_gram = self.compute_gram(out_s)
             total_loss += weight * torch.mean((out_gram - style_gram) ** 2)
 
+        tv_weight = 1e-4  # Adjust between 1e-5 and 1e-3
+        tv_loss = torch.sum(torch.abs(output[:, :, :-1] - output[:, :, 1:])) + \
+                  torch.sum(torch.abs(output[:, :-1, :] - output[:, 1:, :]))
+        total_loss += tv_weight * tv_loss
+
         return total_loss

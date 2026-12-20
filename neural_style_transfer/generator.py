@@ -49,7 +49,7 @@ if __name__ == "__main__":
     output_dir.mkdir(parents=True)
 
     device = select_device()
-    cost_fn = Cost(device, content_img, style_img, '22', ['0', '6', '11', '20', '29'], [1e8, 5e7, 3e7, 2e7, 1e7)
+    cost_fn = Cost(device, content_img, style_img, '22', ['0', '6', '11', '20', '29'], [1e8, 5e7, 3e7, 2e7, 1e7])
 
     output = content_img.clone().to(device).requires_grad_(True)
 

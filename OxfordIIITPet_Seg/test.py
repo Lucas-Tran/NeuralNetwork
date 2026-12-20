@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from select_device import select_device
+from storage import load_model
 
 device = select_device()
 test_raw = Oxford_Dataset_Full("test")
@@ -15,7 +16,7 @@ test_dataset = Oxford_Dataset("dev", test_raw)  # Applies Normalize + {0, 1, 2} 
 test_loader = DataLoader(test_dataset, batch_size=32, shuffle=False, num_workers=2)
 
 model = ModelUNet("architecture.json").to(device)
-model.load_state_dict(torch.load("model.pth", weights_only=True, map_location=device))
+load_model(model, device)
 model.eval()
 
 intersections = torch.zeros(3, device=device)

@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from ModelCNN import ModelCNN
 from select_device import select_device
+from storage import load_model as load_model_weights
 
 def load_model(use_pretrained: bool, device: torch.device) -> torch.nn.Module:
     if use_pretrained:
@@ -24,7 +25,7 @@ def load_model(use_pretrained: bool, device: torch.device) -> torch.nn.Module:
         weights_path = "model.pth"
 
     model.to(device)
-    model.load_state_dict(torch.load(weights_path, map_location=device, weights_only=True))
+    load_model_weights(model, device)
     model.eval()
     return model
 

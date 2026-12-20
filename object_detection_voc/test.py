@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from select_device import select_device
+from storage import load_model
 
 VOC_CLASSES = [
     "aeroplane", "bicycle", "bird", "boat", "bottle",
@@ -200,8 +201,7 @@ def evaluate_split(model, dataset, device, batch_size=64):
 def main():
     device = select_device()
     model = YOLOv8GridDetector().to(device)
-    state_dict = torch.load("model.pth", map_location=device, weights_only=True)
-    model.load_state_dict(state_dict, strict=False)
+    load_model(model, device, strict=False)
     model.eval()
 
     print("Loading validation dataset...")

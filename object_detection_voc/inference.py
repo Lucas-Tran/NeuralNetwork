@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from select_device import select_device
+from storage import load_model
 
 CONF_THRESHOLD = 0.45
 NMS_IOU_THRESHOLD = 0.35
@@ -89,8 +90,7 @@ def main(square_size=DEFAULT_DISPLAY_SIZE):
     scale_tensor = torch.tensor([square_size, square_size, square_size, square_size], device=device, dtype=torch.float32)
 
     model = YOLOv8GridDetector().to(device)
-    state_dict = torch.load("model.pth", map_location=device, weights_only=True)
-    model.load_state_dict(state_dict, strict=False)
+    load_model(model, device, strict=False)
     model.eval()
 
     cap = cv2.VideoCapture(0)

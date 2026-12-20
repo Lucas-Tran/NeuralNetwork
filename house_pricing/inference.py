@@ -6,13 +6,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from ModelNN import ModelNN
 from select_device import select_device
+from storage import load_model
 
 if __name__ == "__main__":
     device = select_device()
 
     model = ModelNN("architecture.json")
     model.to(device)
-    model.load_state_dict(torch.load("model.pth", map_location=device, weights_only=True))
+    load_model(model, device)
     model.eval()
 
     print("Enter House data")

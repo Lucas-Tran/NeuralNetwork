@@ -8,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from ModelCNN import ModelCNN
 from select_device import select_device
+from storage import load_model
 
 transform_pipeline = transforms.Compose([
     transforms.RandomInvert(p=1.0),
@@ -36,7 +37,7 @@ if __name__ == "__main__":
     device = select_device()
     model = ModelCNN("architecture.json")
     model.to(device)
-    model.load_state_dict(torch.load("model.pth", weights_only=True, map_location=device))
+    load_model(model, device)
     model.eval()
 
 

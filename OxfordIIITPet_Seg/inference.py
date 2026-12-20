@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from select_device import select_device
 from ModelUNet import ModelUNet
+from storage import load_model
 
 transform = transforms.Compose([
     transforms.ToTensor(),
@@ -48,7 +49,7 @@ def load_image_dialog():
 if __name__ == "__main__":
     device = select_device()
     model = ModelUNet("architecture.json").to(device)
-    model.load_state_dict(load("model.pth", weights_only=True, map_location=device))
+    load_model(model, device)
     model.eval()
 
     cap = cv2.VideoCapture(0)

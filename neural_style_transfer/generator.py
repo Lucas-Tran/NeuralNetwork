@@ -49,7 +49,7 @@ if __name__ == "__main__":
     output_dir.mkdir(parents=True)
 
     device = select_device()
-    cost_fn = Cost(device, content_img, style_img, '21', ['0', '5', '10', '19', '28'], [1e3, 1e3, 1e3, 1e3, 1e3])
+    cost_fn = Cost(device, content_img, style_img, '21', ['0', '5', '10', '19', '28'], [1e5, 5e4, 3e4, 2e4, 1e4])
 
     output = torch.randn(3, IMG_SIZE, IMG_SIZE, device=device, requires_grad=True)
 

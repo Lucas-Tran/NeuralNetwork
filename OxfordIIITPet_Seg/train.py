@@ -4,6 +4,7 @@ from torch.nn import CrossEntropyLoss
 import json
 from torch import save, Generator, where
 import kornia.augmentation as K
+from kornia.losses import DiceLoss
 
 import sys
 from pathlib import Path
@@ -11,6 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from select_device import select_device
 from ModelUNet import ModelUNet
 from gradient_decent import gradient_decent
+
+
 
 if __name__ == "__main__":
     with open("hyperparameters.json") as f:
@@ -66,6 +69,13 @@ if __name__ == "__main__":
         mask = where(mask == 0, 2, mask)
         return image, (mask.squeeze(1).long() - 1)
 
+
+    ce_loss = CrossEntropyLoss()
+    dice_loss = DiceLoss()
+
+    def combined_loss(logits, targets):
+        return 0.5 * ce_loss(logits, targets) + 0.5 * dice_loss(logits, targets)
+
     model = ModelUNet("architecture.json").to(device)
     gradient_decent(
         device=device,
@@ -73,7 +83,7 @@ if __name__ == "__main__":
         train_loader=train_loader,
         dev_loader=dev_loader,
         hyperparameters=hyperparams_train,
-        cost_func=CrossEntropyLoss(),
+        cost_func=combined_loss,
         augmentation=augment,
         augment_target=True
     )

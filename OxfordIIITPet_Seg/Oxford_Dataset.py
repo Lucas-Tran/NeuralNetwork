@@ -1,6 +1,6 @@
 from torchvision.datasets import OxfordIIITPet
 from torchvision.transforms import v2
-from torch.utils.data import Dataset
+from torch.utils.data import Dataset, Subset
 import torch
 from torchvision import tv_tensors
 
@@ -13,6 +13,22 @@ transform = v2.Compose([
 ])
 
 normalize = v2.Normalize(mean=MEAN, std=STD)
+
+class NegativeBackgroundDataset(Dataset):
+    def __init__(self, base_dataset, max_samples=600):
+        # Limit negative examples to ~15% of the Oxford dataset (~3,680 images)
+        indices = list(range(min(len(base_dataset), max_samples)))
+        self.dataset = Subset(base_dataset, indices)
+
+    def __len__(self):
+        return len(self.dataset)
+
+    def __getitem__(self, index):
+        img, _ = self.dataset[index]
+        img = tv_tensors.Image(img)
+        mask = tv_tensors.Mask(torch.full((1, 256, 256), 2, dtype=torch.uint8))
+        img, mask = transform(img, mask)
+        return img, mask
 
 class Oxford_Dataset(Dataset):
     def __init__(self, split, dataset):

@@ -1,10 +1,11 @@
-from torch.utils.data import DataLoader, random_split
-from Oxford_Dataset import Oxford_Dataset_Full, Oxford_Dataset, MEAN, STD
+from torch.utils.data import DataLoader, random_split, ConcatDataset
+from Oxford_Dataset import Oxford_Dataset_Full, Oxford_Dataset, NegativeBackgroundDataset, MEAN, STD
 from torch.nn import CrossEntropyLoss
 import json
 from torch import save, Generator, where
 import kornia.augmentation as K
 from kornia.losses import DiceLoss
+from torchvision.datasets import DTD
 
 import sys
 from pathlib import Path
@@ -21,7 +22,13 @@ if __name__ == "__main__":
     hyperparams_train = hyperparameters["train"]
     hyperparams_data = hyperparameters["data"]
 
-    full_dataset = Oxford_Dataset_Full("trainval")
+    pet_dataset = Oxford_Dataset_Full("trainval")
+    neg_raw = DTD(root="/content/datasets/DTD", split="train", download=True)
+    neg_dataset = NegativeBackgroundDataset(neg_raw, max_samples=600)
+
+    full_dataset = ConcatDataset([pet_dataset, neg_dataset])
+
+
     train_size = int(0.85 * len(full_dataset))
     dev_size = len(full_dataset) - train_size
     train_dataset, dev_dataset = random_split(

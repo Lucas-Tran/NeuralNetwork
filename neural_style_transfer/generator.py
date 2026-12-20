@@ -51,7 +51,7 @@ if __name__ == "__main__":
     device = select_device()
     cost_fn = Cost(device, content_img, style_img, '22', ['0', '6', '11', '20', '29'], [1e5, 1e5, 1e5, 1e5, 1e5])
 
-    output = torch.randn(3, IMG_SIZE, IMG_SIZE, device=device, requires_grad=True)
+    target = content_img.clone().requires_grad_(True).to(device)
 
     min_val = torch.tensor([-0.485 / 0.229, -0.456 / 0.224, -0.406 / 0.225], device=device).view(3, 1, 1)
     max_val = torch.tensor([(1 - 0.485) / 0.229, (1 - 0.456) / 0.224, (1 - 0.406) / 0.225], device=device).view(3, 1, 1)

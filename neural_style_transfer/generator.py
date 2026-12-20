@@ -49,9 +49,9 @@ if __name__ == "__main__":
     output_dir.mkdir(parents=True)
 
     device = select_device()
-    cost_fn = Cost(device, content_img, style_img, '22', ['0', '6', '11', '20', '29'], [1e8, 2e8, 5e8, 2e9, 5e9])
+    cost_fn = Cost(device, content_img, style_img, '22', ['0', '6', '11', '20', '29'], [1e5, 1e5, 1e5, 1e5, 1e5])
 
-    output = content_img.clone().to(device).requires_grad_(True)
+    output = torch.randn(3, IMG_SIZE, IMG_SIZE, device=device, requires_grad=True)
 
     min_val = torch.tensor([-0.485 / 0.229, -0.456 / 0.224, -0.406 / 0.225], device=device).view(3, 1, 1)
     max_val = torch.tensor([(1 - 0.485) / 0.229, (1 - 0.456) / 0.224, (1 - 0.406) / 0.225], device=device).view(3, 1, 1)
@@ -63,7 +63,7 @@ if __name__ == "__main__":
         cost = cost_fn(output)
         cost.backward()
         optimizer.step()
-        scheduler.step()
+        # scheduler.step()
 
         with torch.no_grad():
             output.clamp_(min_val, max_val)

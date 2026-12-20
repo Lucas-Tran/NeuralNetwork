@@ -9,6 +9,9 @@ class Cost(Module):
         self.cnn = vgg19(weights=VGG19_Weights.DEFAULT).features[:30].eval().to(device)
         for param in self.cnn.parameters():
             param.requires_grad = False
+        for layer in self.cnn.modules():
+            if isinstance(layer, ReLU):
+                layer.inplace = False
 
         self.content_layer = content_layer
         self.style_layers = style_layers

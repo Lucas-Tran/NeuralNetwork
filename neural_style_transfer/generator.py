@@ -49,15 +49,15 @@ if __name__ == "__main__":
     output_dir.mkdir(parents=True)
 
     device = select_device()
-    cost_fn = Cost(device, content_img, style_img, '21', ['0', '5', '10', '19', '28'], [1e7, 5e6, 3e6, 2e6, 1e6])
+    cost_fn = Cost(device, content_img, style_img, '22', ['0', '6', '11', '20', '29'], [1e8, 5e7, 3e7, 2e7, 1e7)
 
     output = content_img.clone().to(device).requires_grad_(True)
 
     min_val = torch.tensor([-0.485 / 0.229, -0.456 / 0.224, -0.406 / 0.225], device=device).view(3, 1, 1)
     max_val = torch.tensor([(1 - 0.485) / 0.229, (1 - 0.456) / 0.224, (1 - 0.406) / 0.225], device=device).view(3, 1, 1)
 
-    optimizer = torch.optim.Adam([output], lr=3e-2)
-    scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=1250, gamma=0.2)
+    optimizer = torch.optim.Adam([output], lr=2e-2)
+    scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=400, gamma=0.3)
     for iteration in range(2501):
         optimizer.zero_grad()
         with torch.autocast(device_type=device.type, dtype=torch.bfloat16):

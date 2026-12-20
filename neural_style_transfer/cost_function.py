@@ -6,7 +6,7 @@ import torch
 class Cost(Module):
     def __init__(self, device, content_image, style_image, content_layer, style_layers, style_weights):
         super(Cost, self).__init__()
-        self.cnn = vgg19(weights=VGG19_Weights.DEFAULT).features[:29].eval().to(device)
+        self.cnn = vgg19(weights=VGG19_Weights.DEFAULT).features[:30].eval().to(device)
         for param in self.cnn.parameters():
             param.requires_grad = False
 

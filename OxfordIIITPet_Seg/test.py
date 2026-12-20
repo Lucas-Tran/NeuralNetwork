@@ -1,13 +1,13 @@
 import torch
 from torch.utils.data import DataLoader
 from Oxford_Dataset import Oxford_Dataset_Full, Oxford_Dataset
-from ModelUNet import ModelUNet
 
 
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from select_device import select_device
+from ModelUNet import ModelUNet
 
 device = select_device()
 test_raw = Oxford_Dataset_Full("test")

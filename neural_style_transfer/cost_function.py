@@ -15,9 +15,8 @@ class Cost(Module):
         self.style_weights = style_weights
 
         with torch.no_grad():
-            with torch.autocast(device_type=device.type, dtype=torch.bfloat16):
-                self.content, _ = self.get_features(content_image.to(device))
-                _, style_outs = self.get_features(style_image.to(device))
+            self.content, _ = self.get_features(content_image.to(device))
+            _, style_outs = self.get_features(style_image.to(device))
 
             self.style_grams = [self.compute_gram(s) for s in style_outs]
 
@@ -27,9 +26,9 @@ class Cost(Module):
         for name, layer in self.cnn.named_children():
             x = layer(x)
             if name == self.content_layer:
-                content_out = x.float()
+                content_out = x
             if name in self.style_layers:
-                style_outs.append(x.float())
+                style_outs.append(x)
         return content_out, style_outs
 
     def compute_gram(self, feature_map):

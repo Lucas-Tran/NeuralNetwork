@@ -60,8 +60,7 @@ if __name__ == "__main__":
     scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=400, gamma=0.3)
     for iteration in range(2501):
         optimizer.zero_grad()
-        with torch.autocast(device_type=device.type, dtype=torch.bfloat16):
-            cost = cost_fn(output)
+        cost = cost_fn(output)
         cost.backward()
         optimizer.step()
         scheduler.step()

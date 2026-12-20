@@ -128,4 +128,11 @@ if __name__ == "__main__":
         error_func=calculate_error_binary,
         augmentation=train_augmentation
     )
-    torch.save(model.state_dict(), "model_pt.pth" if use_pretrained else "model.pth")
+    if use_pretrained:
+        partial_state = {
+            k: v for k, v in model.state_dict().items()
+            if k.startswith(("layer4.", "fc."))
+        }
+        torch.save(partial_state, "model_pt.pth")
+    else:
+        torch.save(model.state_dict(), "model.pth")

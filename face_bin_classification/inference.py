@@ -2,9 +2,9 @@ import torch
 import cv2
 from torchvision import transforms
 import json
-from torchvision.models import resnet18
 from dataset import transform, transform_pt
-import sys
+from model_loader import load_model
+
 
 
 import sys
@@ -13,21 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from ModelCNN import ModelCNN
 from select_device import select_device
-from storage import load_model as load_model_weights
 
-def load_model(use_pretrained: bool, device: torch.device) -> torch.nn.Module:
-    if use_pretrained:
-        model = resnet18(weights=None)  # weights=None avoids re-downloading ImageNet weights
-        model.fc = torch.nn.Linear(model.fc.in_features, 1)
-        weights_path = "model_pt.pth"
-    else:
-        model = ModelCNN("architecture.json")
-        weights_path = "model.pth"
 
-    model.to(device)
-    load_model_weights(model, device, filename=weights_path)
-    model.eval()
-    return model
 
 def predict(frame, model, preprocess, device):
     image = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)

@@ -3,7 +3,7 @@ from datasets import load_dataset
 import json
 import math
 import matplotlib.pyplot as plt
-from torchvision.models import resnet18
+from model_loader import load_model
 from dataset import *
 
 import sys
@@ -18,20 +18,6 @@ def denormalize(tensor) -> torch.Tensor:
     mean = IMAGENET_MEAN.view(3, 1, 1)
     std = IMAGENET_STD.view(3, 1, 1)
     return (tensor * std + mean).clamp(0, 1)
-
-def load_model(use_pretrained, device):
-    if use_pretrained:
-        model = resnet18(weights=None)  # weights=None avoids re-downloading ImageNet weights
-        model.fc = torch.nn.Linear(model.fc.in_features, 1)
-        weights_path = "model_pt.pth"
-    else:
-        model = ModelCNN("architecture.json")
-        weights_path = "model.pth"
-
-    model.to(device)
-    load_model_weights(model, device, filename=weights_path)
-    model.eval()
-    return model
 
 if __name__ == "__main__":
     with open("use_pretrained.json", "r") as f:

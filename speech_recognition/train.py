@@ -3,7 +3,7 @@ import model
 import json
 from torch.utils.data import DataLoader
 from torch.nn import CrossEntropyLoss
-from torch import save
+from torch import save, compile
 
 import sys
 from pathlib import Path
@@ -42,7 +42,7 @@ if __name__ == '__main__':
     )
 
     model = SpeechCommandsModel("architecture.json").to(device)
-    torch.compile(model)
+    compile(model)
 
     gradient_decent(
         device=device,

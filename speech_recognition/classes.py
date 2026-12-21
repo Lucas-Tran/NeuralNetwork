@@ -9,6 +9,7 @@ CLASSES = [
     "off",
     "stop",
     "go",
+    "zero",
     "one",
     "two",
     "three",
@@ -18,7 +19,6 @@ CLASSES = [
     "seven",
     "eight",
     "nine",
-    "ten"
     "bed",
     "bird",
     "cat",

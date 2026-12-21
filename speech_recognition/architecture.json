@@ -1,5 +1,5 @@
 {
-  "input_size": 32,
+  "input_size": 64,
   "layers": [
     {
       "type": "regular",

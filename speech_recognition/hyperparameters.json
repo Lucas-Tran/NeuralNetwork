@@ -1,6 +1,6 @@
 {
   "data": {
-    "batch_size": 32,
+    "batch_size": 64,
     "num_workers": 2,
     "prefetch_factor": 4
   },

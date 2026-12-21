@@ -1,0 +1,15 @@
+{
+  "input_size": 1,
+  "layers": [
+    {
+      "type": "regular",
+      "output_size": 20,
+      "activation": "tanh"
+    },
+    {
+      "type": "fully_connected",
+      "output_size": 35,
+      "activation": "linear"
+    }
+  ]
+}

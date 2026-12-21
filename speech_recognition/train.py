@@ -42,6 +42,7 @@ if __name__ == '__main__':
     )
 
     model = SpeechCommandsModel("architecture.json").to(device)
+    torch.compile(model)
 
     gradient_decent(
         device=device,

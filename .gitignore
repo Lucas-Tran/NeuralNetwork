@@ -30,3 +30,5 @@ object_detection_voc/yolov8n.pt
 face_bin_classification/misclassified_test_pt.png
 *.pth
 *.cache/
+neural_style_transfer/input
+neural_style_transfer/output

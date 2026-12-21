@@ -16,6 +16,6 @@ class SpeechCommandsModel(Module):
         x = x.squeeze(1).reshape(x.size(0), -1, 32)
 
         for i in range(x.size(1)):
-            output = self.rnn(x[..., i])
+            output = self.rnn(x[:, i, :])
 
         return output

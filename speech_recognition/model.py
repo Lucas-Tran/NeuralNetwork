@@ -12,6 +12,9 @@ class SpeechCommandsModel(Module):
 
     def forward(self, x):
         self.rnn.reset()
+
+        x = x.squeeze(1).reshape(x.size(0), 2000, 32)
+
         for i in range(x.size(2)):
             output = self.rnn(x[..., i])
 

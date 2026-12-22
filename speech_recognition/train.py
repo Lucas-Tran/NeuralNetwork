@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from select_device import select_device
 from gradient_decent import gradient_decent
+from error_percentage import calculate_error_multiple_classes
 
 if __name__ == '__main__':
     with open("hyperparameters.json", "r") as f:
@@ -51,5 +52,6 @@ if __name__ == '__main__':
         dev_loader=dev_loader,
         cost_func=CrossEntropyLoss(),
         hyperparameters=hyperparams_train,
+        error_func=calculate_error_multiple_classes
     )
     save(model.state_dict(), "model.pth")

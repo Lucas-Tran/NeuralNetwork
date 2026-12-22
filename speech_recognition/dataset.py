@@ -1,5 +1,5 @@
 from torchaudio.datasets import SPEECHCOMMANDS
-from torch.utils.data import Dataset
+from torch.utils.data import Dataset, DataLoader
 from classes import CLASSES
 import torch.nn.functional as F
 import torchaudio.transforms as T
@@ -14,32 +14,44 @@ transform = Sequential(
     )
 
 class SpeechCommandDataset(Dataset):
-    def __init__(self, split):
+    def __init__(self, split, device):
         raw_dataset = SPEECHCOMMANDS(
             root="/content/datasets/speech_commands", download=True, subset=split
         )
 
         print(f"Preloading {len(raw_dataset)} samples of split {split} into RAM")
+
+        def collate_raw(batch):
+            waves, lbls = [], []
+            for waveform, _, label, *_ in batch:
+                length = waveform.shape[-1]
+                if length < 16000:
+                    waveform = F.pad(waveform, (0, 16000 - length))
+                elif length > 16000:
+                    waveform = waveform[:, :16000]
+                waves.append(waveform)
+                lbls.append(CLASSES.index(label))
+            return torch.stack(waves), torch.tensor(lbls, dtype=torch.long)
+
+            # Use 2 CPU workers to read .wav files in parallel in batches of 512
+
+        loader = DataLoader(
+            raw_dataset, batch_size=512, num_workers=2, collate_fn=collate_raw
+        )
+        gpu_transform = transform.to(device)
+
         specs, labels = [], []
-
-        for i in range(len(raw_dataset)):
-            if i % 2000 == 0 or i == len(raw_dataset) - 1:
-                print(
-                    f"\rProcessing example {i + 1} of {len(raw_dataset)}", end="", flush=True
+        with torch.no_grad():
+            for waves, lbls in loader:
+                # Compute 512 spectrograms simultaneously on the GPU, then move back to CPU RAM
+                spec_batch = (
+                    gpu_transform(waves.to(device)).squeeze(1).transpose(1, 2).cpu()
                 )
-            waveform, _, label, *_ = raw_dataset[i]
-            length = waveform.shape[-1]
-            if length < 16000:
-                waveform = F.pad(waveform, (0, 16000 - length))
-            elif length > 16000:
-                waveform = waveform[:, :16000]
+                specs.append(spec_batch)
+                labels.append(lbls)
 
-            specs.append(transform(waveform).squeeze(0).transpose(0, 1))
-            labels.append(CLASSES.index(label))
-        print()
-
-        self.specs = torch.stack(specs)
-        self.labels = torch.tensor(labels, dtype=torch.long)
+        self.specs = torch.cat(specs, dim=0)
+        self.labels = torch.cat(labels, dim=0)
 
         print("Finished preloading")
 

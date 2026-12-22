@@ -1,0 +1,24 @@
+{
+  "seq_len": 128,
+  "data": {
+    "num_workers": 2,
+    "batch_size": 128
+  },
+  "train": {
+    "epochs": 5,
+    "optimizer": {
+      "type": "AdamW",
+      "kwargs": {
+        "lr": 0.003,
+        "weight_decay": 0.01
+      }
+    },
+    "scheduler": {
+      "type": "CosineAnnealingLR",
+      "kwargs": {
+        "T_max": 5,
+        "eta_min": 0.0001
+      }
+    }
+  }
+}

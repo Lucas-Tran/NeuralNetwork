@@ -50,7 +50,7 @@ def predict(model: SpeechCommandsModel, device: torch.device, audio_path: str):
 if __name__ == "__main__":
   device = select_device()
 
-  model = SpeechCommandsModel("architecture.json").to(device)
+  model = SpeechCommandsModel().to(device)
   model.load_state_dict(torch.load("model.pth", map_location=device))
   model.eval()
   print(f"Model loaded on {device}. Ready for inference!\n")

@@ -10,6 +10,7 @@ from model import SpeechCommandsModel
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from select_device import select_device
+from storage import load_model
 
 mel_transform = torch.nn.Sequential(
     T.MelSpectrogram(sample_rate=16000, n_fft=400, hop_length=160, n_mels=64),
@@ -51,7 +52,7 @@ if __name__ == "__main__":
   device = select_device()
 
   model = SpeechCommandsModel().to(device)
-  model.load_state_dict(torch.load("model.pth", map_location=device))
+  load_model(model, device)
   model.eval()
   print(f"Model loaded on {device}. Ready for inference!\n")
 

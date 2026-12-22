@@ -2,7 +2,8 @@
   "seq_len": 128,
   "data": {
     "num_workers": 2,
-    "batch_size": 128
+    "batch_size": 128,
+    "prefetch_factor": 4
   },
   "train": {
     "epochs": 5,

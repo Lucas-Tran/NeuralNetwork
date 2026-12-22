@@ -145,7 +145,7 @@ class ModelRNN(Module):
                         layer["output_size"],
                         _select_activation(layer['activation']),
                     ))
-            self.dropouts.append(layer.get("dropout", 0))
+            self.dropouts.append(Dropout(layer.get("dropout", 0)))
             prev_size = layer["output_size"]
 
     def reset(self):

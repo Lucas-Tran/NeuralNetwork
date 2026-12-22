@@ -41,7 +41,7 @@ if __name__ == "__main__":
         **hyperparams_data
     )
 
-    model = ShakespeareTextGen(vocab_size=len(train_dataset.char_to_idx))
+    model = ShakespeareTextGen(vocab_size=len(train_dataset.char_to_idx)).to(device)
 
     ce = CrossEntropyLoss()
 

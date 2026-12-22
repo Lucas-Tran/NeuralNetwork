@@ -2,8 +2,8 @@
   "input_size": 64,
   "layers": [
     {
-      "type": "regular",
-      "output_size": 20,
+      "type": "GRU",
+      "output_size": 384,
       "activation": "tanh"
     },
     {

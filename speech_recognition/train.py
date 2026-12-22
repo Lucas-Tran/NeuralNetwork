@@ -44,7 +44,7 @@ if __name__ == '__main__':
         **hyperparams_data
     )
 
-    model = SpeechCommandsModel("architecture.json").to(device)
+    model = SpeechCommandsModel().to(device)
 
     spec_aug = Sequential(
         T.FrequencyMasking(freq_mask_param=12),

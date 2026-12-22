@@ -23,6 +23,7 @@ class SpeechCommandDataset(Dataset):
         specs, labels = [], []
 
         for i in range(len(raw_dataset)):
+            print (f"\rProcessing example {i} of {len(raw_dataset)}")
             waveform, _, label, *_ = raw_dataset[i]
             length = waveform.shape[-1]
             if length < 16000:

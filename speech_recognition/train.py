@@ -21,8 +21,8 @@ if __name__ == '__main__':
     device = select_device()
 
 
-    train = SpeechCommandDataset("training", device)
-    dev = SpeechCommandDataset("validation", device)
+    train = SpeechCommandDataset("training")
+    dev = SpeechCommandDataset("validation")
 
     pin_memory = device.type == "cuda"
     persistent_workers = hyperparams_data["num_workers"] > 0

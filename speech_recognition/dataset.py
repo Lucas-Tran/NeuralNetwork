@@ -17,7 +17,7 @@ transform = Sequential(
 
 class SpeechCommandDataset(Dataset):
 
-  def __init__(self, split, device=None):
+  def __init__(self, split):
     path = Path(f"/content/datasets/speech_commands/{split}_data.data")
 
     if not path.is_file():

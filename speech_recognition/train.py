@@ -17,10 +17,12 @@ if __name__ == '__main__':
     hyperparams_train = hyperparameters["train"]
     hyperparams_data = hyperparameters["data"]
 
+    device = select_device()
+
+
     train = SpeechCommandDataset("training", device)
     dev = SpeechCommandDataset("validation", device)
 
-    device = select_device()
     pin_memory = device.type == "cuda"
     persistent_workers = hyperparams_data["num_workers"] > 0
 

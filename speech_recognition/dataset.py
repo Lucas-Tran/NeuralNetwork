@@ -43,10 +43,12 @@ class SpeechCommandDataset(Dataset):
         specs, labels = [], []
         with torch.no_grad():
             for waves, lbls in loader:
-                # Compute 512 spectrograms simultaneously on the GPU, then move back to CPU RAM
                 spec_batch = (
-                    gpu_transform(waves.to(device)).squeeze(1).transpose(1, 2).cpu()
+                    gpu_transform(waves.to(device)).squeeze(1).transpose(1, 2)
                 )
+                mean = spec_batch.mean(dim=(1, 2), keepdim=True)
+                std = spec_batch.std(dim=(1, 2), keepdim=True)
+                spec_batch = ((spec_batch - mean) / (std + 1e-6)).cpu()
                 specs.append(spec_batch)
                 labels.append(lbls)
 

@@ -1,4 +1,5 @@
 from torch.nn import *
+import torch
 
 import sys
 from pathlib import Path
@@ -15,6 +16,7 @@ class SpeechCommandsModel(Module):
             Dropout(0.1),
         )
         self.rnn = ModelRNN(architecture_json_path)
+        self.classifier = Sequential(LayerNorm(384 * 2), Linear(384 * 2, 35))
 
     def forward(self, x):
         x = x.transpose(1, 2)
@@ -22,7 +24,15 @@ class SpeechCommandsModel(Module):
         x = x.transpose(1, 2)
 
         self.rnn.reset()
+        states = []
         for i in range(x.size(1)):
-            output = self.rnn(x[:, i, :])
+            h = self.rnn(x[:, i, :])
+            states.append(h)
 
-        return output
+        states = torch.stack(states, dim=1)
+
+        mean_pool = states.mean(dim=1)
+        max_pool = states.max(dim=1).values
+        pooled = torch.cat([mean_pool, max_pool], dim=1)
+
+        return self.classifier(pooled)

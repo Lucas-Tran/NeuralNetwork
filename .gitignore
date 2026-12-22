@@ -32,3 +32,5 @@ face_bin_classification/misclassified_test_pt.png
 *.cache/
 neural_style_transfer/input
 neural_style_transfer/output
+speech_recognition/test_wavs
+speech_recognition/sample_wavs

@@ -5,12 +5,13 @@
       "type": "GRU",
       "output_size": 384,
       "activation": "tanh",
-      "dropout": 0.3
+      "dropout": 0.2
     },
     {
-      "type": "fully_connected",
-      "output_size": 35,
-      "activation": "linear"
+      "type": "GRU",
+      "output_size": 384,
+      "activation": "tanh",
+      "dropout": 0.3
     }
   ]
 }

@@ -3,7 +3,7 @@ from model import SpeechCommandsModel
 import json
 from torch.utils.data import DataLoader
 from torch.nn import CrossEntropyLoss, Sequential
-from torch import save
+import torch
 import torchaudio.transforms as T
 
 import sys
@@ -46,13 +46,30 @@ if __name__ == '__main__':
 
     model = SpeechCommandsModel("architecture.json").to(device)
 
-    aug = Sequential(
+    spec_aug = Sequential(
         T.FrequencyMasking(freq_mask_param=12),
         T.TimeMasking(time_mask_param=18)
     ).to(device)
 
+
     def augmentation(x):
-        return aug(x.transpose(1, 2)).transpose(1, 2)
+        B, T_steps, F_bins = x.shape
+
+        shift = torch.randint(-10, 11, (1,)).item()
+        if shift != 0:
+            pad_val = x.min()
+            if shift > 0:
+                x = torch.cat([x.new_full((B, shift, F_bins), pad_val), x[:, :-shift, :]], dim=1)
+            else:
+                x = torch.cat([x[:, -shift:, :], x.new_full((B, -shift, F_bins), pad_val)], dim=1)
+
+        if torch.rand(1).item() < 0.5:
+            noise_level = torch.empty(1).uniform_(0.02, 0.08).item()
+            x = x + torch.randn_like(x) * noise_level
+
+        x = spec_aug(x.transpose(1, 2)).transpose(1, 2)
+
+        return x
 
     gradient_decent(
         device=device,
@@ -64,4 +81,4 @@ if __name__ == '__main__':
         error_func=calculate_error_multiple_classes,
         augmentation=augmentation,
     )
-    save(model.state_dict(), "model.pth")
+    torch.save(model.state_dict(), "model.pth")

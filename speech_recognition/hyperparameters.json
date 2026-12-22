@@ -5,7 +5,7 @@
     "prefetch_factor": 4
   },
   "train": {
-    "epochs": 45,
+    "epochs": 60,
     "optimizer": {
       "type": "AdamW",
       "kwargs": {
@@ -16,7 +16,7 @@
     "scheduler": {
       "type": "CosineAnnealingLR",
       "kwargs": {
-        "T_max": 45,
+        "T_max": 60,
         "eta_min": 1e-5
       }
     }

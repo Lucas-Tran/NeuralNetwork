@@ -4,7 +4,8 @@
     {
       "type": "GRU",
       "output_size": 384,
-      "activation": "tanh"
+      "activation": "tanh",
+      "dropout": 0.3
     },
     {
       "type": "fully_connected",

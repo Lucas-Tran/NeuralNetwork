@@ -116,6 +116,7 @@ class ModelRNN(Module):
             architecture = json.load(f)
 
         self.layers = ModuleList()
+        self.dropouts = ModuleList()
         prev_size = architecture['input_size']
         for layer in architecture['layers']:
             match layer['type']:
@@ -144,6 +145,7 @@ class ModelRNN(Module):
                         layer["output_size"],
                         _select_activation(layer['activation']),
                     ))
+            self.dropouts.append(layer.get("dropout", 0))
             prev_size = layer["output_size"]
 
     def reset(self):
@@ -151,6 +153,7 @@ class ModelRNN(Module):
             layer.reset()
 
     def forward(self, x):
-        for layer in self.layers:
+        for layer, dropout in zip(self.layers, self.dropouts):
             x = layer(x)
+            x = dropout(x)
         return x

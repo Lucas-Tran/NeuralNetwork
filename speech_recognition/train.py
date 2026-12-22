@@ -2,8 +2,9 @@ from dataset import SpeechCommandDataset
 from model import SpeechCommandsModel
 import json
 from torch.utils.data import DataLoader
-from torch.nn import CrossEntropyLoss
+from torch.nn import CrossEntropyLoss, Sequential
 from torch import save
+import torchaudio.transforms as T
 
 import sys
 from pathlib import Path
@@ -45,6 +46,14 @@ if __name__ == '__main__':
 
     model = SpeechCommandsModel("architecture.json").to(device)
 
+    aug = Sequential(
+        T.FrequencyMasking(freq_mask_param=12),
+        T.TimeMasking(time_mask_param=18)
+    ).to(device)
+
+    def augmentation(x):
+        return aug(x.transpose(1, 2)).transpose(1, 2)
+
     gradient_decent(
         device=device,
         model=model,
@@ -52,6 +61,7 @@ if __name__ == '__main__':
         dev_loader=dev_loader,
         cost_func=CrossEntropyLoss(),
         hyperparameters=hyperparams_train,
-        error_func=calculate_error_multiple_classes
+        error_func=calculate_error_multiple_classes,
+        augmentation=augmentation,
     )
     save(model.state_dict(), "model.pth")

@@ -1,0 +1,38 @@
+from torch.nn import *
+import torch
+
+
+class SpeechCommandsModel(Module):
+    def __init__(self):
+        super(SpeechCommandsModel, self).__init__()
+        self.conv_stem = Sequential(
+            Conv1d(in_channels=64, out_channels=128, kernel_size=5, stride=2, padding=2),
+            BatchNorm1d(128),
+            GELU(),
+            Dropout(0.1),
+        )
+        self.rnn = GRU(
+            input_size=128,
+            hidden_size=384,
+            num_layers=2,
+            batch_first=True,
+            dropout=0.2,
+        )
+        self.classifier = Sequential(
+            Dropout(0.3),
+            LayerNorm(384 * 2),
+            Linear(384 * 2, 35)
+        )
+
+    def forward(self, x):
+        x = x.transpose(1, 2)
+        x = self.conv_stem(x)
+        x = x.transpose(1, 2)
+
+        x, _ = self.rnn(x)
+
+        mean_pool = x.mean(dim=1)
+        max_pool = x.max(dim=1).values
+        pooled = torch.cat([mean_pool, max_pool], dim=1)
+
+        return self.classifier(pooled)

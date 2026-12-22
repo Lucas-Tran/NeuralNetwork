@@ -113,6 +113,7 @@ def gradient_decent(device, model, train_loader, dev_loader, cost_func, hyperpar
             model.eval()
 
             dev_loss_total = torch.zeros((), device=device)
+            total_mislabeled = torch.zeros((), device=device)
             with torch.no_grad():
                 for X, Y in dev_loader:
                     X = X.to(device, non_blocking=use_cuda)
@@ -121,9 +122,11 @@ def gradient_decent(device, model, train_loader, dev_loader, cost_func, hyperpar
                     with autocast:
                         prediction = model(X)
                         dev_loss_total += cost_func(prediction, Y) * X.size(0)
+                        if error_func is not None:
+                            total_mislabeled += error_func(prediction, Y)
             dev_cost = (dev_loss_total / len(dev_loader.dataset)).item()
             if error_func is not None:
-                error_rate = error_func(dev_loader, model, device)
+                error_rate = (total_mislabeled / len(dev_loader.dataset)) * 100
                 if error_rate < best_cost:
                     best_cost = error_rate
                     torch.save(model.state_dict(), "tmp.pth")

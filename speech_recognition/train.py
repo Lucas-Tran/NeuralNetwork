@@ -59,7 +59,7 @@ if __name__ == '__main__':
         model=model,
         train_loader=train_loader,
         dev_loader=dev_loader,
-        cost_func=CrossEntropyLoss(),
+        cost_func=CrossEntropyLoss(label_smoothing=0.1),
         hyperparameters=hyperparams_train,
         error_func=calculate_error_multiple_classes,
         augmentation=augmentation,

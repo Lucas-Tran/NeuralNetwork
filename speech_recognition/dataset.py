@@ -4,6 +4,7 @@ from classes import CLASSES
 import torch.nn.functional as F
 import torchaudio.transforms as T
 from torch.nn import Sequential
+import torch
 
 transform = Sequential(
         T.MelSpectrogram(
@@ -14,23 +15,31 @@ transform = Sequential(
 
 class SpeechCommandDataset(Dataset):
     def __init__(self, split):
-        self.raw_dataset = SPEECHCOMMANDS(
-            root="/content/datasets/speech_commands",
-            download=True,
-            subset=split
+        raw_dataset = SPEECHCOMMANDS(
+            root="/content/datasets/speech_commands", download=True, subset=split
         )
 
+        print(f"Preloading {len(raw_dataset)} samples of split {split} into RAM")
+        specs, labels = [], []
+
+        for i in range(len(raw_dataset)):
+            waveform, _, label, *_ = raw_dataset[i]
+            length = waveform.shape[-1]
+            if length < 16000:
+                waveform = F.pad(waveform, (0, 16000 - length))
+            elif length > 16000:
+                waveform = waveform[:, :16000]
+
+            specs.append(transform(waveform).squeeze(0).transpose(0, 1))
+            labels.append(CLASSES.index(label))
+
+        self.specs = torch.stack(specs)
+        self.labels = torch.tensor(labels, dtype=torch.long)
+
+        print("Finished preloading")
+
     def __len__(self):
-        return len(self.raw_dataset)
+        return len(self.specs)
 
     def __getitem__(self, index):
-        waveform, sample_rate, label, speaker_id, utterance_number = self.raw_dataset[index]
-        length = waveform.shape[-1]
-
-        if length < 16000:
-            waveform = F.pad(waveform, (0, 16000 - length))
-
-        elif length > 16000:
-            waveform = waveform[:, :16000]
-
-        return transform(waveform).squeeze(0).transpose(0, 1), CLASSES.index(label)
+        return self.specs[index], self.labels[index]

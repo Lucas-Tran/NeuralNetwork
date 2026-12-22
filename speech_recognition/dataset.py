@@ -22,6 +22,8 @@ class SpeechCommandDataset(Dataset):
 
     if not path.is_file():
       path.parent.mkdir(parents=True, exist_ok=True)
+      Path("/content/tmp").mkdir(parents=True, exist_ok=True)
+      path.parent.mkdir(parents=True, exist_ok=True)
       raw_dataset = SPEECHCOMMANDS(
           root="/content/tmp", download=True, subset=split
       )

@@ -1,14 +1,13 @@
 from dataset import SpeechCommandDataset
-import model
+from model import SpeechCommandsModel
 import json
 from torch.utils.data import DataLoader
 from torch.nn import CrossEntropyLoss
-from torch import save, compile
+from torch import save
 
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from model import SpeechCommandsModel
 from select_device import select_device
 from gradient_decent import gradient_decent
 
@@ -42,7 +41,6 @@ if __name__ == '__main__':
     )
 
     model = SpeechCommandsModel("architecture.json").to(device)
-    compile(model)
 
     gradient_decent(
         device=device,

@@ -2,6 +2,15 @@ from torchaudio.datasets import SPEECHCOMMANDS
 from torch.utils.data import Dataset
 from classes import CLASSES
 import torch.nn.functional as F
+import torchaudio.transforms as T
+from torch.nn import Sequential
+
+transform = Sequential(
+        T.MelSpectrogram(
+            sample_rate=16000, n_fft=400, hop_length=160, n_mels=64
+        ),
+        T.AmplitudeToDB(),
+    )
 
 class SpeechCommandDataset(Dataset):
     def __init__(self, split):
@@ -24,4 +33,4 @@ class SpeechCommandDataset(Dataset):
         elif length > 16000:
             waveform = waveform[:, :16000]
 
-        return waveform, CLASSES.index(label)
+        return transform(waveform).squeeze(0).transpose(0, 1), CLASSES.index(label)

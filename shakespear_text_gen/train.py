@@ -59,5 +59,5 @@ if __name__ == "__main__":
     )
     torch.save({
         "model_state_dict": model.state_dict(),
-        "char_to_idx": train_dataset.char_to_idx
+        "idx_to_char": train_dataset.idx_to_char
     }, "model.pth")

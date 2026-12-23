@@ -46,7 +46,10 @@ if __name__ == "__main__":
     ce = CrossEntropyLoss()
 
     def seq_cross_entropy(logits, targets):
-        return ce(logits.transpose(1, 2), targets)
+        return ce(logits[0].transpose(1, 2), targets)
+
+    def error_func_wrapper(output, targets):
+        return calculate_error_multiple_classes_multiple_outputs(output[0], targets)
 
     gradient_decent(
         device=device,

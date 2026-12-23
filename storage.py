@@ -3,6 +3,9 @@ from huggingface_hub import hf_hub_download
 from torch import load
 
 def load_model(model, device, filename="model.pth", strict=True):
+    model.load_state_dict(load_data(device, filename=filename, weights_only=True), strict=strict)
+
+def load_data(device, filename="model.pth", weights_only=False):
     local_path = Path.cwd() / filename
     if not local_path.exists():
         hf_hub_download(
@@ -10,4 +13,4 @@ def load_model(model, device, filename="model.pth", strict=True):
             filename=filename,
             local_dir=Path.cwd()
         )
-    model.load_state_dict(load(local_path, weights_only=True, map_location=device), strict=strict)
+    return load(local_path, weights_only=weights_only, map_location=device)

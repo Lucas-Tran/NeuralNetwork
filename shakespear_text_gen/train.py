@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from select_device import select_device
 from gradient_decent import gradient_decent
-from error_percentage import calculate_error_multiple_classes
+from error_percentage import calculate_error_multiple_classes_multiple_outputs
 
 if __name__ == "__main__":
     with open("hyperparameters.json", "r") as f:
@@ -18,8 +18,8 @@ if __name__ == "__main__":
     hyperparams_train = hyperparameters["train"]
     hyperparams_data = hyperparameters["data"]
 
-    train_dataset = ShakespeareDataset(split="train", seq_len=hyperparameters["seq_len"])
-    dev_dataset = ShakespeareDataset(split="dev", seq_len=hyperparameters["seq_len"])
+    train_dataset = ShakespeareDataset(split="train", seq_len=hyperparameters["seq_len"], stride=hyperparameters.get("stride"))
+    dev_dataset = ShakespeareDataset(split="dev", seq_len=hyperparameters["seq_len"], stride=hyperparameters.get("stride"))
 
     device = select_device()
     persistent_workers = hyperparams_data["num_workers"] > 0
@@ -55,7 +55,7 @@ if __name__ == "__main__":
         dev_loader=dev_loader,
         cost_func=seq_cross_entropy,
         hyperparameters=hyperparams_train,
-        error_func=calculate_error_multiple_classes
+        error_func=calculate_error_multiple_classes_multiple_outputs
     )
     torch.save({
         "model_state_dict": model.state_dict(),

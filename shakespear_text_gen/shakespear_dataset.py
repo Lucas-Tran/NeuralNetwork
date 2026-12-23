@@ -9,8 +9,10 @@ class ShakespeareDataset(Dataset):
     char_to_idx = None
     idx_to_char = None
 
-    def __init__(self, split="train", seq_len=128):
+    def __init__(self, split="train", seq_len=128, stride=None):
         self.seq_len = seq_len
+        # Default to non-overlapping chunks if stride is not specified
+        self.stride = stride if stride is not None else seq_len
 
         # Lazy-load and encode the text once across all instances
         if ShakespeareDataset._full_data is None:
@@ -42,10 +44,11 @@ class ShakespeareDataset(Dataset):
         return len(self.char_to_idx)
 
     def __len__(self):
-        return len(self.data) - self.seq_len
+        return (len(self.data) - self.seq_len) // self.stride
 
     def __getitem__(self, index):
-        x = self.data[index: index + self.seq_len]
-        x = F.one_hot(x, num_classes=self.vocab_size).float()  # Add this line
-        y = self.data[index + 1: index + self.seq_len + 1]
+        start = index * self.stride
+        x = self.data[start: start + self.seq_len]
+        x = F.one_hot(x, num_classes=self.vocab_size).float()
+        y = self.data[start + 1: start + self.seq_len + 1]
         return x, y

@@ -1,12 +1,13 @@
 {
   "seq_len": 128,
+  "stride": 64,
   "data": {
     "num_workers": 2,
     "batch_size": 128,
     "prefetch_factor": 4
   },
   "train": {
-    "epochs": 5,
+    "epochs": 15,
     "optimizer": {
       "type": "AdamW",
       "kwargs": {
@@ -17,7 +18,7 @@
     "scheduler": {
       "type": "CosineAnnealingLR",
       "kwargs": {
-        "T_max": 5,
+        "T_max": 15,
         "eta_min": 0.0001
       }
     }

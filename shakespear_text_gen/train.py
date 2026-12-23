@@ -58,7 +58,7 @@ if __name__ == "__main__":
         dev_loader=dev_loader,
         cost_func=seq_cross_entropy,
         hyperparameters=hyperparams_train,
-        error_func=calculate_error_multiple_classes_multiple_outputs
+        error_func=error_func_wrapper
     )
     torch.save({
         "model_state_dict": model.state_dict(),

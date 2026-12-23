@@ -24,6 +24,11 @@ if __name__ == "__main__":
                 return idx
         raise ValueError(f"Unknown character {char}")
 
-    first_char_idx = find_index(first_char)
+    prev_char = find_index(first_char)
+    hidden = None
 
-    for _ in range(LENGTH):
+    try:
+        while True:
+
+    except KeyboardInterrupt:
+        print("\nText Generation Stopped")

@@ -30,6 +30,10 @@ class ShakespeareDataset(Dataset):
                 [ShakespeareDataset.char_to_idx[c] for c in text], dtype=torch.long
             )
 
+        # Spawned DataLoader workers receive instance state, not the class cache.
+        self.char_to_idx = ShakespeareDataset.char_to_idx
+        self.idx_to_char = ShakespeareDataset.idx_to_char
+
         # Slice the appropriate split
         n = int(0.9 * len(self._full_data))
         if split == "train":

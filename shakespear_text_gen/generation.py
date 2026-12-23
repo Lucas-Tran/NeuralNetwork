@@ -31,6 +31,11 @@ if __name__ == "__main__":
     hidden = None
     print(first_char, end="", flush=True)
 
+    if (len(sys.argv) > 1):
+        temperature = float(sys.argv[1])
+    else:
+        temperature = 0.2
+
     try:
         while True:
             with torch.no_grad():
@@ -40,7 +45,7 @@ if __name__ == "__main__":
                     x_one_hot.to(device),
                     hidden
                 )
-                distribution = torch.nn.functional.softmax(logits[:, -1, :], dim=-1)
+                distribution = torch.nn.functional.softmax(logits[:, -1, :] / temperature, dim=-1)
                 cur_char = torch.multinomial(distribution, 1).item()
                 print(idx_to_char[cur_char], end="", flush=True)
                 time.sleep(0.03)

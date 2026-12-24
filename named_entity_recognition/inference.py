@@ -20,7 +20,7 @@ CLASS2COLOR = [DEFAULT, RED, RED, GREEN, GREEN, YELLOW, YELLOW, BLUE, BLUE]
 if __name__ == "__main__":
     device = select_device()
     checkpoint = load_data(device)
-    vocab = word2idx(checkpoint["word2vec"])
+    vocab = word2idx(checkpoint["word2idx"])
     model = NamedEntityRecognition(len(vocab)).to(device)
     model.load_state_dict(checkpoint["model"])
     model.eval()

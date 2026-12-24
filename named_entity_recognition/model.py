@@ -1,7 +1,8 @@
 from torch.nn import *
 from torch.nn.utils.rnn import pack_padded_sequence, pad_packed_sequence
 from general import NUM_CLASSES
-from word2idx import PAD_TOKEN
+from word2idx import PAD_TOKEN, UNKNOWN_TOKEN
+import torch
 
 class NamedEntityRecognition(Module):
     def __init__(self, vocab_size, dropout=0.3):
@@ -13,9 +14,11 @@ class NamedEntityRecognition(Module):
             embedding_dim=embedding_dim,
             padding_idx=PAD_TOKEN
         )
-        self.lstm = GRU(
+        self.lstm = LSTM(
             input_size=embedding_dim,
             hidden_size=hidden_dim,
+            num_layers=2,
+            dropout=dropout,
             batch_first=True,
             bidirectional=True
         )
@@ -23,6 +26,10 @@ class NamedEntityRecognition(Module):
         self.classifier = Linear(in_features=hidden_dim * 2, out_features=NUM_CLASSES)
 
     def forward(self, tokens):
+        if self.training:
+            word_drop = (torch.rand_like(tokens, dtype=torch.float32) < 0.15) & (tokens != PAD_TOKEN)
+            tokens = torch.where(word_drop, UNKNOWN_TOKEN, tokens)
+
         orig_length = tokens.size(1)
         lengths = (tokens != PAD_TOKEN).sum(dim=1).cpu() # Sum across dim=1, which is the sequence length
         tokens = pack_padded_sequence(

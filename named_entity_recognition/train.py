@@ -47,7 +47,7 @@ if __name__ == "__main__":
         **hyperparams_data
     )
 
-    model = NamedEntityRecognition(len(vocab)).to(device)
+    model = NamedEntityRecognition(len(vocab), dropout=0.4).to(device)
 
     cross_entropy = CrossEntropyLoss(ignore_index=LABEL_PAD)
 
@@ -62,5 +62,5 @@ if __name__ == "__main__":
     )
     save({
         "model": model.state_dict(),
-        "word2vec": vocab.dictionary
+        "word2idx": vocab.dictionary
     }, "model.pth")

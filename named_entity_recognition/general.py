@@ -1,0 +1,2 @@
+LABEL_PAD = -1
+NUM_CLASSES = 9

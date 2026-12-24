@@ -4,11 +4,23 @@ from general import NUM_CLASSES
 from word2idx import PAD_TOKEN
 
 class NamedEntityRecognition(Module):
-    def __init__(self, vocab_size, embedding_dim, hidden_dim=100):
+    def __init__(self, vocab_size, dropout=0.3):
         super(NamedEntityRecognition, self).__init__()
-        self.embedding = Embedding(num_embeddings=vocab_size, embedding_dim=embedding_dim, padding_idx=PAD_TOKEN)
-        self.lstm = GRU(input_size=embedding_dim, hidden_size=hidden_dim, batch_first=True)
-        self.classifier = Linear(in_features=hidden_dim, out_features=NUM_CLASSES)
+        embedding_dim = 100
+        hidden_dim = 100
+        self.embedding = Embedding(
+            num_embeddings=vocab_size,
+            embedding_dim=embedding_dim,
+            padding_idx=PAD_TOKEN
+        )
+        self.lstm = GRU(
+            input_size=embedding_dim,
+            hidden_size=hidden_dim,
+            batch_first=True,
+            bidirectional=True
+        )
+        self.dropout = Dropout(p=dropout)
+        self.classifier = Linear(in_features=hidden_dim * 2, out_features=NUM_CLASSES)
 
     def forward(self, tokens):
         orig_length = tokens.size(1)
@@ -29,4 +41,4 @@ class NamedEntityRecognition(Module):
             total_length=orig_length
         )
 
-        return self.classifier(tokens)
+        return self.classifier(self.dropout(tokens))

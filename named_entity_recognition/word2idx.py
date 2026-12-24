@@ -6,6 +6,9 @@ UNKNOWN_TOKEN = 1
 
 class word2idx:
     def __init__(self, dataset, cache_path="word2idx.json"):
+        if isinstance(dataset, dict):
+            self.dictionary = dataset
+            return
         path = Path(cache_path)
 
         if path.is_file():

@@ -47,7 +47,7 @@ if __name__ == "__main__":
         **hyperparams_data
     )
 
-    model = NamedEntityRecognition(len(vocab), hyperparameters["embedding_dim"], hidden_dim=100).to(device)
+    model = NamedEntityRecognition(len(vocab)).to(device)
 
     cross_entropy = CrossEntropyLoss(ignore_index=LABEL_PAD)
 

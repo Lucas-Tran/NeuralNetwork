@@ -1,6 +1,5 @@
 {
   "max_len": 128,
-  "embedding_dim": 100,
   "data": {
     "batch_size": 32,
     "num_workers": 2

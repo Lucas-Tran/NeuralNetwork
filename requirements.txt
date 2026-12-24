@@ -8,3 +8,4 @@ kornia
 opencv-python
 flask
 ultralytics
+torchaudio

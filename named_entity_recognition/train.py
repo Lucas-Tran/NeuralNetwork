@@ -49,7 +49,7 @@ if __name__ == "__main__":
 
     model = NamedEntityRecognition(len(vocab), dropout=0.4).to(device)
 
-    cross_entropy = CrossEntropyLoss(ignore_index=LABEL_PAD)
+    cross_entropy = CrossEntropyLoss(ignore_index=LABEL_PAD, label_smoothing=0.05)
 
     gradient_decent(
         device,

@@ -27,7 +27,7 @@ class NamedEntityRecognition(Module):
 
     def forward(self, tokens):
         if self.training:
-            word_drop = (torch.rand_like(tokens, dtype=torch.float32) < 0.15) & (tokens != PAD_TOKEN)
+            word_drop = (torch.rand_like(tokens, dtype=torch.float32) < 0.05) & (tokens != PAD_TOKEN)
             tokens = torch.where(word_drop, UNKNOWN_TOKEN, tokens)
 
         orig_length = tokens.size(1)

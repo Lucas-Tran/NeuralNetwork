@@ -22,5 +22,11 @@
         "eta_min": 1e-6
       }
     }
+  },
+  "loss_function": {
+    "obj_weight": 1.5,
+    "no_obj_weight": 0.05,
+    "class_weight": 1.0,
+    "box_weight": 8.0
   }
 }

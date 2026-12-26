@@ -3,9 +3,12 @@ torchvision>=0.15
 matplotlib>=3.7
 gradio>=4.0
 datasets
+huggingface_hub
+numpy
 pillow
 kornia
 opencv-python
 flask
 ultralytics
 torchaudio
+soundfile>=0.12

@@ -28,10 +28,11 @@ if [[ -z "$PYTHON" ]]; then
 	exit 1
 fi
 
-printf 'Creating local environment with %s (%s)\n' "$PYTHON" "$($PYTHON --version)"
+printf 'Creating local environment with %s (%s)\n' "$PYTHON" "$("$PYTHON" --version)"
 "$PYTHON" -m venv "$ROOT_DIR/.venv"
 "$ROOT_DIR/.venv/bin/python" -m pip install --upgrade pip
 "$ROOT_DIR/.venv/bin/python" -m pip install -r "$ROOT_DIR/requirements.txt"
+"$ROOT_DIR/.venv/bin/python" -m pip check
 
 ACTIVATE_LINK="$ROOT_DIR/activate"
 ACTIVATE_TARGET=".venv/bin/activate"
@@ -47,6 +48,6 @@ else
 	ln -s "$ACTIVATE_TARGET" "$ACTIVATE_LINK"
 fi
 
-printf '\nSetup complete. Activate the environment and start the app with:\n'
+printf '\nSetup complete. Activate the shared environment with:\n'
 printf 'source "%s/activate"\n' "$ROOT_DIR"
-printf 'python main.py\n'
+printf 'Then follow the README instructions for the project you want to run.\n'

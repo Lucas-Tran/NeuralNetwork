@@ -1,3 +1,4 @@
+import argparse
 from PIL import Image
 from torchvision import transforms
 import torch
@@ -13,7 +14,7 @@ from storage import load_model
 MEAN = [0.485, 0.456, 0.406]
 STD = [0.229, 0.224, 0.225]
 
-IMG_SIZE = 256
+IMG_SIZE = 512
 
 
 def load_image(path, imsize=512):
@@ -40,8 +41,13 @@ def save_image(tensor, path="output.png"):
     pil_image.save(path)
 
 if __name__ == "__main__":
-    content_img = load_image("input/content.jpg", IMG_SIZE)
-    style_img = load_image("input/style.jpg", IMG_SIZE)
+    parser = argparse.ArgumentParser(description="Apply the style of one image to another.")
+    parser.add_argument("content", nargs="?", default="input/test.jpeg", help="Path to the content image")
+    parser.add_argument("style", nargs="?", default="input/style.png", help="Path to the style image")
+    args = parser.parse_args()
+
+    content_img = load_image(args.content, IMG_SIZE)
+    style_img = load_image(args.style, IMG_SIZE)
 
     output_dir = Path("output")
     if output_dir.exists():

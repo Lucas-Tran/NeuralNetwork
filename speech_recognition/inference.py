@@ -1,14 +1,15 @@
 import sys
 from pathlib import Path
+import soundfile
 import torch
 import torch.nn.functional as F
-import torchaudio
 import torchaudio.transforms as T
 
 from classes import CLASSES
 from model import SpeechCommandsModel
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+PROJECT_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(PROJECT_DIR.parent))
 from select_device import select_device
 from storage import load_model
 
@@ -18,7 +19,8 @@ mel_transform = torch.nn.Sequential(
 )
 
 def preprocess_audio(audio_path: str) -> torch.Tensor:
-  waveform, sample_rate = torchaudio.load(audio_path)
+  samples, sample_rate = soundfile.read(audio_path, dtype="float32", always_2d=True)
+  waveform = torch.from_numpy(samples).transpose(0, 1)
 
   if waveform.shape[0] > 1:
     waveform = waveform.mean(dim=0, keepdim=True)
@@ -52,7 +54,7 @@ if __name__ == "__main__":
   device = select_device()
 
   model = SpeechCommandsModel().to(device)
-  load_model(model, device)
+  load_model(model, device, directory=PROJECT_DIR)
   model.eval()
   print(f"Model loaded on {device}. Ready for inference!\n")
 
@@ -76,5 +78,5 @@ if __name__ == "__main__":
     try:
       word, conf = predict(model, device, wav_path)
       print(f"Prediction: {word} ({conf * 100:.2f}% confidence)\n")
-    except Exception as e:
+    except (soundfile.SoundFileError, OSError) as e:
       print(f"Error processing file: {e}\n")

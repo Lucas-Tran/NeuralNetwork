@@ -1,3 +1,4 @@
+from pathlib import Path
 import torch
 from torch.utils.data import Dataset
 from torchvision.datasets import VOCDetection, wrap_dataset_for_transforms_v2
@@ -35,12 +36,13 @@ class YOLO_Dataset(Dataset):
     def __init__(self, split="train", grid_size=GRID_SIZE):
         super().__init__()
 
+        root = Path(__file__).resolve().parent
         dataset = wrap_dataset_for_transforms_v2(
             VOCDetection(
-                "/content/datasets/VOC",
+                root,
                 year="2012",
                 image_set=split,
-                download=True,
+                download=not (root / "VOCdevkit" / "VOC2012").is_dir(),
                 transforms=transform
             ),
             target_keys=("boxes", "labels")

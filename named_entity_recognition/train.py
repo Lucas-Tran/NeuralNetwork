@@ -21,8 +21,10 @@ if __name__ == "__main__":
     hyperparams_train = hyperparameters["train"]
     hyperparams_data = hyperparameters["data"]
 
-    raw_dataset = load_dataset("lhoestq/conll2003", cache_dir="/content/cache")
-    vocab = word2idx(raw_dataset["train"], cache_path="/content/cache/word2idx.json")
+    cache_dir = Path(__file__).resolve().parent / ".cache"
+    cache_dir.mkdir(exist_ok=True)
+    raw_dataset = load_dataset("lhoestq/conll2003", cache_dir=str(cache_dir))
+    vocab = word2idx(raw_dataset["train"], cache_path=cache_dir / "word2idx.json")
 
     train_dataset = named_entity_dataset(vocab, raw_dataset["train"], hyperparameters["max_len"])
     dev_dataset = named_entity_dataset(vocab, raw_dataset["validation"], hyperparameters["max_len"])

@@ -62,7 +62,7 @@ def gradient_decent(device, model, train_loader, dev_loader, cost_func, hyperpar
         case "AdamW":
             optimizer = torch.optim.AdamW(param_groups, **hyperparameters["optimizer"]["kwargs"], fused=use_cuda)
         case _:
-            raise ValueError(f"Unsupported optimizer: {hyperparameters["optimizer"]["type"]}")
+            raise ValueError(f"Unsupported optimizer: {hyperparameters['optimizer']['type']}")
 
     match hyperparameters["scheduler"]["type"]:
         case "ConstantLR":
@@ -74,7 +74,7 @@ def gradient_decent(device, model, train_loader, dev_loader, cost_func, hyperpar
         case "ExponentialLR":
             scheduler = torch.optim.lr_scheduler.ExponentialLR(optimizer, **hyperparameters["scheduler"]["kwargs"])
         case _:
-            raise ValueError(f"Unsupported scheduler: {hyperparameters["scheduler"]["type"]}")
+            raise ValueError(f"Unsupported scheduler: {hyperparameters['scheduler']['type']}")
 
     best_cost = float("inf")
     try:

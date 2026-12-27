@@ -19,15 +19,15 @@ if __name__ == "__main__":
     print("Enter House data")
     print("----------------")
     while True:
-        house_price = input("Enter House price in thousands of square feet (q to quit): ")
-        if house_price == "q":
+        house_size = input("Enter house size in thousands of square feet (q to quit): ")
+        if house_size == "q":
             break
-        house_price = float(house_price)
+        house_size = float(house_size)
         num_bedrooms = float(input("Enter number of bedrooms: "))
         num_bathrooms = float(input("Enter number of bathrooms: "))
         house_age = float(input("Enter house age in decades: "))
 
-        house_data = torch.tensor([[house_price, num_bedrooms, num_bathrooms, house_age]], device=device)
+        house_data = torch.tensor([[house_size, num_bedrooms, num_bathrooms, house_age]], device=device)
         with torch.no_grad():
             house_price = model(house_data)
 

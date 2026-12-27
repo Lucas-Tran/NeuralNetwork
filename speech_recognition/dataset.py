@@ -1,6 +1,6 @@
 from pathlib import Path
-import shutil
 import struct
+import soundfile
 import torch
 from torch.nn import Sequential
 import torch.nn.functional as F
@@ -18,17 +18,25 @@ transform = Sequential(
 class SpeechCommandDataset(Dataset):
 
   def __init__(self, split):
-    path = Path(f"/content/datasets/speech_commands/{split}_data.data")
+    root = Path(__file__).resolve().parent / ".cache"
+    path = root / f"{split}_data.data"
 
     if not path.is_file():
-      path.parent.mkdir(parents=True, exist_ok=True)
-      Path("/content/tmp").mkdir(parents=True, exist_ok=True)
-      path.parent.mkdir(parents=True, exist_ok=True)
+      root.mkdir(exist_ok=True)
+      audio_dir = "SpeechCommands"
       raw_dataset = SPEECHCOMMANDS(
-          root="/content/tmp", download=True, subset=split
+          root=root, folder_in_archive=audio_dir, download=True, subset=split
       )
-      with open(path, mode="wb") as write:
-        for waveform, _, label, *_ in raw_dataset:
+      temporary_path = path.with_suffix(".tmp")
+      with temporary_path.open("wb") as write:
+        for index in range(len(raw_dataset)):
+          audio_path, sample_rate, label, *_ = raw_dataset.get_metadata(index)
+          samples, decoded_rate = soundfile.read(
+              root / audio_dir / audio_path, dtype="float32", always_2d=True
+          )
+          if decoded_rate != sample_rate:
+            raise ValueError(f"Expected {sample_rate} Hz, got {decoded_rate} Hz: {audio_path}")
+          waveform = torch.from_numpy(samples).transpose(0, 1)
           length = waveform.shape[-1]
           if length < 16000:
             waveform = F.pad(waveform, (0, 16000 - length))
@@ -43,7 +51,7 @@ class SpeechCommandDataset(Dataset):
           write.write(specs.numpy().tobytes())
           write.write(struct.pack("i", CLASSES.index(label)))
 
-      shutil.rmtree("/content/tmp")
+      temporary_path.replace(path)
 
     self.path = path
     self.file_size = path.stat().st_size

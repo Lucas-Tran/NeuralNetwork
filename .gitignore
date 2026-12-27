@@ -26,11 +26,13 @@ MNIST/MNIST
 face_bin_classification/metrics.txt
 face_bin_classification/misclassified_test.png
 object_detection_voc/VOCtrainval_11-May-2012.tar
+object_detection_voc/VOCdevkit/
 object_detection_voc/yolov8n.pt
 face_bin_classification/misclassified_test_pt.png
 *.pth
 *.cache/
 neural_style_transfer/input
 neural_style_transfer/output
+shakespear_text_gen/shakespeare.txt
 speech_recognition/test_wavs
 speech_recognition/sample_wavs

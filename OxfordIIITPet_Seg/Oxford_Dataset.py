@@ -1,3 +1,4 @@
+from pathlib import Path
 from torchvision.datasets import OxfordIIITPet
 from torchvision.transforms import v2
 from torch.utils.data import Dataset, Subset
@@ -35,7 +36,7 @@ class Oxford_Dataset(Dataset):
 class Oxford_Dataset_Full(Dataset):
     def __init__(self, split):
         self.raw_dataset = OxfordIIITPet(
-            root="/content/datasets/OxfordIIITPet",
+            root=Path(__file__).resolve().parent / ".cache" / "OxfordIIITPet",
             split=split,
             target_types="segmentation",
             download=True
